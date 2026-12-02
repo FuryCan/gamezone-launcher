@@ -1,0 +1,15 @@
+{
+  "games": [
+    {
+      "id": "sample-1",
+      "title": "Örnek Oyun",
+      "category": "Aksiyon",
+      "description": "Kendi oyun bağlantını yönetim kataloğuna eklediğinde burada görünecek.",
+      "version": "1.0.0",
+      "cover": "",
+      "downloadUrl": "https://example.com/game.zip",
+      "size": "—",
+      "status": "demo"
+    }
+  ]
+}
