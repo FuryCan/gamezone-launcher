@@ -7,26 +7,30 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis --publish never",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check renderer.js && node --check scripts/check-catalog.cjs && node scripts/check-catalog.cjs"
-  },
-  "devDependencies": {
-    "electron": "^33.2.1",
-    "electron-builder": "^25.1.8"
+    "check": "node --check main.cjs && node --check preload.cjs && node --check backend.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
+    "test": "node --test",
+    "dist:win": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
-    "electron-updater": "^6.3.9"
+    "@supabase/supabase-js": "2.120.0",
+    "electron-updater": "6.8.12",
+    "extract-zip": "2.0.1"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "com.gamezone.launcher",
     "productName": "GameZone Launcher",
     "directories": { "output": "release" },
     "files": [
-      "main.cjs", "preload.cjs", "index.html", "renderer.js",
-      "styles.css", "games.json", "package.json", "supabase/schema.sql"
+      "main.cjs", "preload.cjs", "backend.cjs", "download-manager.cjs",
+      "index.html", "renderer.js", "styles.css", "games.json", "package.json"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }]
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,

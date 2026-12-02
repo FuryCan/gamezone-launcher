@@ -1,62 +1,87 @@
 # GameZone Launcher
 
-GameZone Ailesi için Windows masaüstü oyun merkezi. Bu depo şu anda erken erişim masaüstü istemcisini içerir.
+GameZone Ailesi için Windows 10/11 x64 masaüstü oyun merkezi. Erken erişim sürümü.
 
-## Gereksinimler
-- Windows 10/11 x64
-- Node.js 22 (yalnızca geliştirme ve yerel derleme için)
+## Bu repoda bulunan özellikler
+
+- Modern Windows masaüstü arayüzü; oyun kataloğu, arama, kategori filtresi ve favoriler
+- Doğrudan HTTPS oyun dosyaları için uygulama içi indirme kuyruğu
+- İndirme yüzdesi, geçici dosyaya yazma, duraklatma/devam ettirme, iptal ve uygulama yeniden açıldığında kuyruk durumunun geri yüklenmesi
+- İsteğe bağlı SHA-256 doğrulaması
+- İndirilen ZIP dosyalarını seçilen klasöre çıkarma
+- EXE/MSI yükleyicisini kullanıcı onayıyla açma; oyun EXE yolunu seçip launcher içinden başlatma
+- İndirme klasörü seçimi
+- Supabase Auth kayıt/giriş/çıkış, çevrimiçi oyun kataloğu ve yönetici işlemleri için istemci entegrasyonu
+- Yönetici panelinde oyun ekleme/düzenleme/silme ve oyun yaması yayınlama
+- GitHub Releases'e yayın yapıldığında launcher sürümü güncelleme altyapısı
 
 ## Geliştirme
-\`\`\`bash
+
+Node.js 24 ve npm gerekir.
+
+```bash
 npm install
 npm start
-\`\`\`
+```
 
-## Kontroller
-\`\`\`bash
+## Kontrol ve test
+
+```bash
 npm run check
-\`\`\`
-Bu komut JavaScript sözdizimini ve oyun kataloğunun veri biçimini kontrol eder.
+npm test
+```
 
-## Windows EXE oluşturma
-\`\`\`bash
+## Windows EXE
+
+```bash
 npm run dist:win
-\`\`\`
-Kurulum dosyası release klasöründe oluşur. GitHub Actions, main dalına gönderilen değişikliklerde Windows x64 kurulum dosyasını üretir. Sonucu Actions > ilgili çalışma > Artifacts bölümünden indirebilirsin.
+```
 
-## Oyun kataloğu
-Oyunlar games.json dosyasındaki games dizisine eklenir:
+Kurulum dosyası `release/` klasöründe oluşur. `main` dalına her push yapıldığında GitHub Actions Windows x64 derlemesi, katalog/sözdizimi kontrolü ve birim testlerini çalıştırır. Derleme sonucu Actions > ilgili workflow run > Artifacts bölümünden indirilir. İlk başarılı Actions çalışması `package-lock.json` dosyasını oluşturup repoya ekler; sonraki derlemeler bu kilit dosyasını kullanır.
 
-\`\`\`json
-{
-  "games": [
-    {
-      "id": "benzersiz-oyun-kimligi",
-      "title": "Oyun adı",
-      "category": "Aksiyon",
-      "description": "Kısa açıklama",
-      "version": "1.0.0",
-      "cover": "https://site.example/kapak.jpg",
-      "downloadUrl": "https://site.example/oyun-indirme-sayfasi",
-      "size": "25 GB",
-      "status": "available"
-    }
-  ]
-}
-\`\`\`
+## Supabase backend kurulumu
 
-id, title, category, description ve version alanları metin olmalıdır. cover ve downloadUrl boş bırakılabilir; dolu olduklarında HTTPS bağlantısı kullanılmalıdır. downloadUrl doğrudan dosya adresi veya indirme sayfası olabilir. Bu sürüm bağlantıyı varsayılan tarayıcıda açar.
+Supabase hesabında bir proje oluştur. SQL Editor üzerinden `supabase/schema.sql` dosyasının tamamını çalıştır. Yeni Supabase projelerinde Data API tabloları otomatik olarak dışa açılmadığından şema gerekli GRANT izinlerini açıkça verir. RLS tüm uygulama tablolarında etkindir.
 
-## Bu sürümde bulunanlar
-- Ana sayfa ve oyun kataloğu arasında gezinme
-- Kategori filtresi ve anlık arama
-- Oyuna ait açıklama, sürüm, kategori ve dosya boyutu detayları
-- Bu bilgisayarda saklanan favori listesi
-- Açılan indirme sayfalarının yerel geçmişi
-- GitHub Releases üzerinden launcher güncellemesi kontrolü için electron-updater altyapısı
-- HTTPS dış bağlantı doğrulaması ve güvenli Electron preload köprüsü
+Uygulamayı açtıktan sonra **Hesap > Supabase bağlantısını kur** alanına şunları yaz:
 
-## Henüz tamamlanmayanlar
-Bu sürüm gerçek dosya indirme motoru, indirme duraklatma/devam ettirme, oyun kurulumu/başlatılması, üyelik-giriş sistemi, sunucu tabanlı katalog, yönetici paneli ve oyun yamaları içermez. İndirme geçmişi, indirme bağlantısı tarayıcıda açıldığında kayıt tutar; gerçek indirme ilerlemesini göstermez.
+- Project URL: Supabase Dashboard > Project Settings > API bölümündeki proje URL'si
+- Publishable key: aynı bölümdeki `sb_publishable_...` anahtarı (eski projelerde anon key kabul edilebilir)
 
-Otomatik launcher güncellemesi için yeni sürümlerin latest.yml ve kurulum dosyalarıyla birlikte GitHub Releases alanına yayınlanması gerekir. GitHub Actions test derlemesi yalnızca indirilebilir artifact üretir; kendi başına Release yayınlamaz.
+**Secret veya service_role anahtarını uygulamaya asla girme.** Uygulama oturum tokenlarını Windows güvenli depolamasıyla şifreleyerek saklar.
+
+İlk yönetici hesabını oluşturmak için:
+1. Launcher'da kayıt ol ve e-posta doğrulamasını tamamla (proje Auth e-posta ayarına bağlı).
+2. Supabase SQL Editor'da aşağıdaki sorguda e-posta adresini değiştirerek çalıştır:
+
+```sql
+insert into public.admin_users (user_id)
+select id from auth.users where lower(email) = lower('SENIN_EPOSTAN@example.com')
+on conflict (user_id) do nothing;
+```
+
+3. Launcher'da oturumu kapatıp tekrar giriş yap. Yönetici paneli görünür.
+
+Yönetici rolü uygulama içinden verilemez; yalnızca Supabase SQL Editor gibi güvenilir proje yönetim erişimine sahip biri `admin_users` tablosuna kullanıcı ekleyebilir.
+
+## Oyun kaydı kuralları
+
+Yönetici panelinde mümkünse doğrudan dosyaya giden HTTPS indirme adresi gir. `downloadUrl` bir HTML indirme sayfası değil, dosyanın kendisini döndürmelidir. Resume için sunucunun HTTP Range desteği gerekir. Sunucu Range desteklemiyorsa indirme baştan başlatılır. SHA-256 alanı isteğe bağlıdır ancak doldurulursa tamamlanan dosya hash ile doğrulanır.
+
+Paket türleri:
+- `zip`: İndirme bittikten sonra seçilen klasöre çıkarılır ve oyun EXE'si seçilebilir.
+- `installer`: Kullanıcının açık onayıyla indirilen EXE/MSI çalıştırılır.
+- `portable`: Arşiv seçilmişse ZIP gibi çıkarılır; ardından çalıştırılabilir dosya seçilebilir.
+
+Oyun dosyalarını Google Drive/MEGA gibi servislerde barındırırken, servis linkinin doğrudan dosya indirmeye izin verdiğini test et. HTML ara sayfaları veya kota/erişim ekranları oyun dosyası yerine inebilir.
+
+## Şu anki sınırlar
+
+- Supabase projesi ve oyun kayıtları bu repoya otomatik oluşturulmaz. Önce SQL şeması ve proje anahtarları kurulmalıdır.
+- Yönetici hesabı ilk kez elle yetkilendirilir.
+- ZIP çıkarma desteklenir; RAR/7z otomatik çıkarma bu sürümde yoktur.
+- EXE/MSI yükleyicileri otomatik ve sessiz kurulmaz; kullanıcı onayıyla açılır. Gerçek kurulum dizinini oyun yükleyicisi belirler.
+- Oyun başlatmak için kurulumdan sonra EXE dosyası bir kez elle seçilir.
+- Yama yayınlama ve yama indirme mevcut; oyun içi binary patch/delta uygulama motoru yoktur.
+- Windows kod imzası sertifikası henüz eklenmemiştir; bu nedenle SmartScreen uyarısı görülebilir.
+- Launcher otomatik güncellemesinin çalışması için yeni sürümün GitHub Releases'e `latest.yml` ve kurulum dosyalarıyla birlikte yayınlanması gerekir. Actions artifact derlemesi tek başına release yayınlamaz.

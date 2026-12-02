@@ -413,3 +413,64 @@ footer { display: flex; align-items: center; padding: 30px 0 7px; color: #69738e
   .top-actions { flex-wrap: wrap; }
   .top-actions .ghost { max-width: none; }
 }
+
+/* Download center, account and admin workspace */
+.nav-count { min-width: 20px; height: 20px; display: grid; place-items: center; margin-left: auto; border-radius: 7px; background: #252a40; color: #b9b1ff; font-size: 10px; }
+.local-indicator.online { background: #4faeff; box-shadow: 0 0 10px #4faeff80; }
+.account-button { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 11px 0 6px; border: 1px solid #38345d; border-radius: 9px; background: #1b1a32; color: #f0edff; font-size: 10px; cursor: pointer; }
+.account-button > span { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 7px; background: linear-gradient(135deg,#8e73ff,#1dbbd2); font-weight: 900; }
+.hero-glow { pointer-events: none; }
+.downloads-panel, .admin-panel { display: grid; gap: 13px; }
+.download-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; color: #8e98b2; font-size: 10px; }
+.download-card { padding: 15px; border: 1px solid #282f45; border-radius: 12px; background: #111522; }
+.download-top { display: flex; align-items: center; gap: 12px; }
+.download-symbol { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; border-radius: 10px; background: #292449; color: #b4a7ff; font-size: 19px; }
+.download-copy { min-width: 0; flex: 1; }
+.download-copy h3 { overflow: hidden; margin: 0 0 5px; color: #f1f3fa; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.download-copy p { margin: 0; color: #8792ad; font-size: 9px; }
+.download-status { padding: 5px 8px; border-radius: 20px; background: #22283b; color: #aab4ce; font-size: 8px; white-space: nowrap; }
+.status-downloading { background: #1b2c48; color: #9bc7ff; }
+.status-completed { background: #17372f; color: #79e0b5; }
+.status-error { background: #3a2429; color: #ff9ba2; }
+.status-paused { background: #3a3321; color: #f1ce7f; }
+.progress-track { height: 6px; overflow: hidden; margin: 14px 0 10px; border-radius: 20px; background: #252b40; }
+.progress-track span { height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg,#8062ff,#4a9eff); transition: width .2s ease; }
+.download-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #78839e; font-size: 9px; }
+.download-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.download-actions button { padding: 6px 9px; border: 1px solid #343b57; border-radius: 7px; background: #1a2032; color: #dce2f5; font-size: 8px; font-weight: 700; cursor: pointer; }
+.download-actions button:hover { border-color: #7565d9; }
+.admin-layout { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; align-items: start; }
+.admin-card { min-width: 0; padding: 17px; border: 1px solid #282f45; border-radius: 12px; background: #111522; }
+.admin-heading { margin-bottom: 14px; }
+.admin-heading h3 { margin: 6px 0 0; font-size: 14px; }
+.admin-form { display: grid; gap: 10px; }
+.admin-form label { display: grid; gap: 6px; color: #aab3ca; font-size: 9px; font-weight: 650; }
+.admin-form input:not([type=checkbox]), .admin-form textarea, .admin-form select {
+  width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid #303750; border-radius: 8px;
+  outline: 0; background: #0d1220; color: #eef1fb; font: 10px Inter, sans-serif;
+}
+.admin-form textarea { resize: vertical; line-height: 1.6; }
+.admin-form input:focus, .admin-form textarea:focus, .admin-form select:focus { border-color: #7666d9; }
+.form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.check-label { display: flex !important; grid-template-columns: none !important; flex-direction: row; align-items: center; gap: 8px !important; }
+.check-label input { accent-color: #8062ff; }
+.form-actions { display: flex; gap: 8px; align-items: center; }
+.admin-form .primary { margin-top: 2px; }
+.admin-game-list { margin-top: 0; }
+.admin-game-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #252b40; }
+.admin-game-row > div:first-child { min-width: 0; }
+.admin-game-row b { display: block; color: #e8ebf6; font-size: 10px; }
+.admin-game-row small { display: block; margin-top: 4px; color: #7e89a4; font-size: 8px; }
+.admin-game-row > div:last-child { display: flex; gap: 6px; }
+.danger-button { min-height: 32px; padding: 0 10px; border: 1px solid #61343e; border-radius: 7px; background: #2a1a22; color: #ffabb4; font-size: 8px; font-weight: 750; cursor: pointer; }
+.text-button { padding: 0; border: 0; background: transparent; color: #a99aff; font: inherit; cursor: pointer; }
+.form-hint, .muted { color: #7d88a3; font-size: 9px; line-height: 1.7; }
+.account-role { margin: 18px 0; padding: 12px; border: 1px solid #303750; border-radius: 9px; background: #171c2b; color: #b9b1ff; font-size: 10px; }
+.game-updates { margin-top: 19px; padding-top: 13px; border-top: 1px solid #292f49; color: #96a0b9; font-size: 10px; line-height: 1.7; }
+.game-updates p { margin: 6px 0 10px; }
+.game-updates b { color: #e3e6f4; }
+.modal-card.wide { width: min(760px,100%); }
+.toast.error { border-color: #75404b; background: #2b1a22; color: #ffc2c7; }
+@media(max-width:1050px) { .admin-layout { grid-template-columns: 1fr; } .top-actions { gap: 7px; } }
+@media(max-width:860px) { .account-button b { display: none; } .account-button { padding-right: 6px; } }
+@media(max-width:600px) { .download-top { align-items: flex-start; flex-wrap: wrap; } .download-status { margin-left: 48px; } .download-bottom { align-items: flex-start; flex-direction: column; } .download-actions { justify-content: flex-start; } .form-grid { grid-template-columns: 1fr; } .admin-game-row { align-items: flex-start; flex-direction: column; } }
