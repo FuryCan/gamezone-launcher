@@ -1,0 +1,19 @@
+let allGames=[];let activeCategory="Tümü";
+const grid=document.getElementById("game-grid");
+const safeText=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function render(){
+ const q=document.getElementById("search").value.toLocaleLowerCase("tr");
+ const games=allGames.filter(g=>(activeCategory==="Tümü"||g.category===activeCategory)&&((g.title+" "+g.description).toLocaleLowerCase("tr").includes(q)));
+ grid.innerHTML=games.length?games.map(g=>`<article class="game-card"><div class="game-cover">🎮</div><div class="game-info"><h3>${safeText(g.title)}</h3><p>${safeText(g.description)}</p><div class="meta"><span>${safeText(g.category)}</span><span>v${safeText(g.version)}</span></div><div class="game-actions"><button data-download="${safeText(g.id)}">İndirme sayfası</button><button data-info="${safeText(g.id)}">Detay</button></div></div></article>`).join(""):'<div class="empty">Aramana uygun oyun bulunamadı.</div>';
+}
+async function init(){try{allGames=await window.gamezone.getGames();render();}catch(e){grid.textContent="Oyun kataloğu yüklenemedi.";}}
+document.getElementById("search").addEventListener("input",render);
+document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.remove("active"));b.classList.add("active");activeCategory=b.dataset.category;render();}));
+grid.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const game=allGames.find(g=>g.id===b.dataset.download||g.id===b.dataset.info);if(!game)return;if(b.dataset.download){if(!/^https:\/\//i.test(game.downloadUrl||""))return alert("Bu oyun için henüz HTTPS indirme bağlantısı eklenmemiş.");await window.gamezone.openExternal(game.downloadUrl);}else alert(game.title+"\nKategori: "+game.category+"\nSürüm: "+game.version+"\n\n"+game.description);});
+document.getElementById("browse-games").addEventListener("click",()=>document.getElementById("search").focus());
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".nav").forEach(x=>x.classList.remove("active"));b.classList.add("active");document.getElementById("page-title").textContent=b.dataset.view==="home"?"Oyun dünyana hoş geldin.":b.dataset.view==="library"?"Oyun Kütüphanesi": "İndirmeler";if(b.dataset.view==="downloads")alert("İndirme geçmişi modülü sonraki geliştirme aşamasında.");}));
+const banner=document.getElementById("update-banner");
+function updateStatus(s){banner.classList.remove("hidden");if(s.state==="checking")banner.textContent="Güncellemeler kontrol ediliyor…";else if(s.state==="available"){banner.innerHTML="Yeni sürüm "+safeText(s.version)+" hazır. <button id='get-update'>Güncellemeyi indir</button>";document.getElementById("get-update").onclick=()=>window.gamezone.downloadUpdate();}else if(s.state==="downloading")banner.textContent="Güncelleme indiriliyor: %"+s.percent;else if(s.state==="downloaded"){banner.innerHTML="Güncelleme hazır. <button id='restart-update'>Şimdi yeniden başlat ve kur</button>";document.getElementById("restart-update").onclick=()=>window.gamezone.installUpdate();}else if(s.state==="current")banner.textContent="Launcher güncel.";else if(s.state==="dev")banner.textContent="Geliştirici modunda otomatik güncelleme devre dışıdır.";else if(s.state==="error")banner.textContent="Güncelleme hatası: "+safeText(s.message);}
+window.gamezone.onUpdateStatus(updateStatus);
+document.getElementById("update-check").addEventListener("click",()=>window.gamezone.checkUpdates());
+init();
