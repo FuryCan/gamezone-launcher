@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld("gamezone", {
   installDownload: id => ipcRenderer.invoke("install-download", id),
   getInstalledGames: () => ipcRenderer.invoke("get-installed-games"),
   selectGameExecutable: id => ipcRenderer.invoke("select-game-executable", id),
+  registerInstalledGame: game => ipcRenderer.invoke("register-installed-game", game),
   launchGame: id => ipcRenderer.invoke("launch-game", id),
   onDownloadUpdate: callback => subscribe("download-update", callback),
   onInstalledGamesUpdate: callback => subscribe("installed-games-update", callback),
