@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const { spawn } = require('node:child_process');
 const { autoUpdater } = require('electron-updater');
 const extractZip = require('extract-zip');
 const DownloadManager = require('./download-manager.cjs');
@@ -153,8 +154,19 @@ async function launchGame(gameId) {
   const stat = await fs.stat(resolved);
   if (!stat.isFile()) throw new Error('Oyun dosyası bulunamadı. Kurulum klasörünü kontrol et.');
 
-  const openError = await shell.openPath(resolved);
-  if (openError) throw new Error(openError);
+  await new Promise((resolve, reject) => {
+    const child = spawn(resolved, [], {
+      cwd: path.dirname(resolved),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: false
+    });
+    child.once('error', reject);
+    child.once('spawn', () => {
+      child.unref();
+      resolve();
+    });
+  });
   return true;
 }
 

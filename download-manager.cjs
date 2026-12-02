@@ -40,8 +40,7 @@ function publicJob(job) {
     gameId: job.gameId,
     title: job.title,
     fileName: job.fileName,
-    filePath: job.filePath,
-    status: job.status,
+        status: job.status,
     bytesDownloaded: job.bytesDownloaded || 0,
     totalBytes: job.totalBytes || 0,
     percent: job.totalBytes > 0
@@ -55,10 +54,11 @@ function publicJob(job) {
 }
 
 class DownloadManager {
-  constructor({ dataDirectory, defaultDirectory, onChange = () => {} }) {
+  constructor({ dataDirectory, defaultDirectory, onChange = () => {}, fetchImpl = globalThis.fetch }) {
     this.dataDirectory = dataDirectory;
     this.defaultDirectory = defaultDirectory;
     this.onChange = onChange;
+    this.fetchImpl = fetchImpl;
     this.jobs = new Map();
     this.activeId = null;
     this.persistTimer = null;
@@ -123,11 +123,12 @@ class DownloadManager {
 
   async add(input) {
     const url = validateHttpsUrl(input?.url);
-    const fileName = safeFileName(input?.fileName || path.basename(url.pathname) || 'game-download.bin');
+    const requestedName = safeFileName(input?.fileName || path.basename(url.pathname) || 'game-download.bin');
     const directory = input?.directory || this.defaultDirectory;
     await fs.mkdir(directory, { recursive: true });
     const id = crypto.randomUUID();
-    const filePath = path.join(directory, fileName);
+    const filePath = await this.reserveFilePath(directory, requestedName);
+    const fileName = path.basename(filePath);
     const partPath = filePath + '.part';
     const job = {
       id,
@@ -157,6 +158,28 @@ class DownloadManager {
     return publicJob(job);
   }
 
+  async reserveFilePath(directory, fileName) {
+    const extension = path.extname(fileName);
+    const stem = path.basename(fileName, extension);
+    for (let index = 1; index <= 999; index += 1) {
+      const candidateName = index === 1 ? fileName : stem + ' (' + index + ')' + extension;
+      const candidate = path.join(directory, candidateName);
+      const normalized = candidate.toLocaleLowerCase();
+      const reserved = [...this.jobs.values()].some(job =>
+        [job.filePath, job.partPath].filter(Boolean)
+          .some(value => value.toLocaleLowerCase() === normalized)
+      );
+      if (reserved) continue;
+      try {
+        await fs.access(candidate);
+      } catch (error) {
+        if (error.code === 'ENOENT') return candidate;
+        throw error;
+      }
+    }
+    throw new Error('Bu klasörde aynı adlı çok fazla dosya var.');
+  }
+
   async pause(id) {
     const job = this.jobs.get(id);
     if (!job || !['queued', 'downloading'].includes(job.status)) return false;
@@ -182,7 +205,7 @@ class DownloadManager {
     if (!job || ['completed', 'cancelled'].includes(job.status)) return false;
     job.status = 'cancelled';
     job.abortController?.abort(new Error('İndirme iptal edildi.'));
-    await fs.rm(job.partPath, { force: true }).catch(() => {});
+    if (this.activeId !== id) await fs.rm(job.partPath, { force: true }).catch(() => {});
     this.emitChange();
     return true;
   }
@@ -219,6 +242,7 @@ class DownloadManager {
         job.error = error?.message || 'İndirme başarısız.';
       }
     } finally {
+      if (job.status === 'cancelled') await fs.rm(job.partPath, { force: true }).catch(() => {});
       job.abortController = null;
       if (this.activeId === job.id) this.activeId = null;
       this.emitChange();
@@ -230,12 +254,11 @@ class DownloadManager {
     let url = validateHttpsUrl(job.url);
     for (let attempt = 0; attempt <= 5; attempt += 1) {
       const headers = offset > 0 ? { Range: 'bytes=' + offset + '-' } : {};
-      const response = await fetch(url, {
+      const response = await this.fetchImpl(url, {
         method: 'GET',
         headers,
         redirect: 'manual',
-        signal,
-        headersTimeout: 30000
+        signal
       });
 
       if (!REDIRECT_CODES.has(response.status)) return response;
@@ -299,6 +322,10 @@ class DownloadManager {
       { signal: job.abortController.signal }
     );
 
+    if (job.totalBytes > 0 && job.bytesDownloaded !== job.totalBytes) {
+      throw new Error('İndirilen dosyanın boyutu beklenen değerle eşleşmiyor. Devam etmeyi deneyebilirsin.');
+    }
+
     if (job.sha256) {
       const hash = crypto.createHash('sha256');
       const stream = require('node:fs').createReadStream(job.partPath);
@@ -326,7 +353,13 @@ class DownloadManager {
     const job = this.jobs.get(id);
     if (!job || job.status !== 'completed') throw new Error('İndirme tamamlanmamış.');
     await fs.access(job.filePath);
-    return { ...publicJob(job), packageType: job.packageType };
+    return {
+      ...publicJob(job),
+      filePath: job.filePath,
+      directory: job.directory,
+      gameId: job.gameId,
+      packageType: job.packageType
+    };
   }
 }
 
