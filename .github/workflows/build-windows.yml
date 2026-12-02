@@ -1,82 +1,27 @@
-name: GameZone Launcher Windows Build
-
+name: GameZone Windows Build
 on:
-  workflow_dispatch:
-    inputs:
-      build_mode:
-        description: "Test EXE üret veya yeni sürümü yayınla"
-        required: true
-        type: choice
-        options:
-          - build-only
-          - publish-release
-        default: build-only
   push:
-    paths:
-      - "GameZone-Launcher-v0.4.1-Source.zip"
-
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+  workflow_dispatch:
 permissions:
   contents: write
-
 jobs:
-  build-windows:
+  build:
     runs-on: windows-latest
-    env:
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-
     steps:
-      - name: Depoyu indir
-        uses: actions/checkout@v4
-
-      - name: Kaynak arşivini doğrula ve aç
-        shell: pwsh
-        run: |
-          $archive = "GameZone-Launcher-v0.4.1-Source.zip"
-          if (!(Test-Path $archive)) { throw "Kaynak ZIP bulunamadı: $archive" }
-          Expand-Archive -LiteralPath $archive -DestinationPath "source" -Force
-          if (!(Test-Path "source/gamezone-launcher/package.json")) {
-            throw "ZIP içinde source/gamezone-launcher/package.json bulunamadı."
-          }
-
-      - name: Node.js 22 kur
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Bağımlılıkları yükle
-        working-directory: source/gamezone-launcher
-        run: npm install --no-audit --no-fund
-
-      - name: Yayın ayarlarını kontrol et
-        working-directory: source/gamezone-launcher
-        run: npm run preflight
-
-      - name: Güvenlik ve kod testleri
-        working-directory: source/gamezone-launcher
-        run: npm run check
-
-      - name: Uygulamayı derle
-        working-directory: source/gamezone-launcher
-        run: npm run build
-
-      - name: Test EXE oluştur
-        if: github.event_name == 'push' || inputs.build_mode == 'build-only'
-        working-directory: source/gamezone-launcher
-        run: npm run dist
-
-      - name: EXE dosyasını Actions artifact olarak yükle
-        if: github.event_name == 'push' || inputs.build_mode == 'build-only'
-        uses: actions/upload-artifact@v4
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
         with:
-          name: GameZone-Launcher-Windows-Installer
-          path: source/gamezone-launcher/release/*.exe
+          name: GameZone-Launcher-Windows-Setup
+          path: release/*.exe
           if-no-files-found: error
           retention-days: 14
-
-      - name: Yeni sürümü GitHub Releases üzerinden yayınla
-        if: github.event_name == 'workflow_dispatch' && inputs.build_mode == 'publish-release'
-        working-directory: source/gamezone-launcher
-        run: npm run release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
