@@ -103,6 +103,17 @@ async function installDownload(downloadId) {
   const extension = path.extname(job.filePath).toLowerCase();
 
   if (job.packageType === 'installer' || extension === '.exe' || extension === '.msi') {
+    const confirmation = await dialog.showMessageBox(win, {
+      type: 'warning',
+      title: 'Harici yükleyici çalıştırılacak',
+      message: 'İndirilen kurulum dosyasını çalıştırmak istiyor musun?',
+      detail: 'Yalnızca kaynağına güvendiğin dosyaları çalıştır. GameZone bu yükleyicinin içeriğini doğrulayamaz.',
+      buttons: ['Çalıştır', 'İptal'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    });
+    if (confirmation.response !== 0) return { type: 'cancelled' };
     const openError = await shell.openPath(job.filePath);
     if (openError) throw new Error(openError);
     return { type: 'installer-opened', filePath: job.filePath };

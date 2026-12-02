@@ -622,8 +622,6 @@ async function performAction(button) {
   else if (action === 'clear-finished') await window.gamezone.clearFinishedDownloads();
   else if (action === 'open-folder') await window.gamezone.openDownloadFolder(id);
   else if (action === 'install-download') {
-    const job = downloads.find(item => item.id === id);
-    if (job && job.packageType === 'installer' && !window.confirm('İndirilen yükleyici dosyasını çalıştırmak istiyor musun? Kaynağına güvendiğinden emin ol.')) return;
     try {
       const result = await window.gamezone.installDownload(id);
       if (result.type === 'cancelled') return;
@@ -759,6 +757,7 @@ document.addEventListener('keydown', event => {
 async function initialize() {
   try {
     await refreshAppState();
+    if (appState.backend?.warning) showToast(appState.backend.warning, true);
     await refreshInstalledGames();
     await loadDownloads();
     await loadGames();

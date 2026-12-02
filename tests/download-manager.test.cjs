@@ -54,9 +54,11 @@ test('download file names cannot contain path separators or reserved characters'
   assert.ok(name.endsWith('.exe'));
 });
 
-test('empty or dot file names use a safe fallback', () => {
+test('empty, dot and Windows device file names are made safe', () => {
   assert.equal(DownloadManager.safeFileName(''), 'game-download.bin');
   assert.equal(DownloadManager.safeFileName('..'), 'game-download.bin');
+  assert.equal(DownloadManager.safeFileName('CON'), '_CON');
+  assert.equal(DownloadManager.safeFileName('nul.txt'), '_nul.txt');
 });
 
 test('SHA-256 validation accepts empty optional hashes and 64 hex characters', () => {

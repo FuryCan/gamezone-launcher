@@ -120,13 +120,19 @@ class BackendService {
     if (error) throw error;
     const user = data.session?.user || null;
     let isAdmin = false;
+    let warning = null;
     if (user) {
       const result = await this.client.from('admin_users')
         .select('user_id')
         .eq('user_id', user.id)
         .maybeSingle();
-      if (result.error && result.error.code !== 'PGRST116') throw result.error;
-      isAdmin = Boolean(result.data);
+      if (result.error && ['42P01', 'PGRST205'].includes(result.error.code)) {
+        warning = 'Supabase tabloları henüz kurulmamış. Önce supabase/schema.sql dosyasını Supabase SQL Editor içinde çalıştır.';
+      } else if (result.error && result.error.code !== 'PGRST116') {
+        throw result.error;
+      } else {
+        isAdmin = Boolean(result.data);
+      }
     }
     return {
       configured: true,
@@ -134,7 +140,9 @@ class BackendService {
       isAdmin,
       email: user?.email || null,
       userId: user?.id || null,
-      url: this.config.url
+      url: this.config.url,
+      setupRequired: Boolean(warning),
+      warning
     };
   }
 

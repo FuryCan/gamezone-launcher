@@ -27,7 +27,9 @@ function safeFileName(value) {
     .replace(/[. ]+$/g, '')
     .trim();
   if (!base || base === '.' || base === '..') return 'game-download.bin';
-  return base.slice(0, 170);
+  const deviceName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$)/i;
+  const safeBase = deviceName.test(base) ? '_' + base : base;
+  return safeBase.slice(0, 170);
 }
 
 function validSha256(value) {
@@ -40,7 +42,7 @@ function publicJob(job) {
     gameId: job.gameId,
     title: job.title,
     fileName: job.fileName,
-        status: job.status,
+    status: job.status,
     bytesDownloaded: job.bytesDownloaded || 0,
     totalBytes: job.totalBytes || 0,
     percent: job.totalBytes > 0
@@ -124,7 +126,7 @@ class DownloadManager {
   async add(input) {
     const url = validateHttpsUrl(input?.url);
     const requestedName = safeFileName(input?.fileName || path.basename(url.pathname) || 'game-download.bin');
-    const directory = input?.directory || this.defaultDirectory;
+    const directory = this.defaultDirectory;
     await fs.mkdir(directory, { recursive: true });
     const id = crypto.randomUUID();
     const filePath = await this.reserveFilePath(directory, requestedName);
