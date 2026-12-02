@@ -107,7 +107,7 @@ as $$
 $$;
 
 revoke all on function public.is_gamezone_admin() from public;
-grant execute on function public.is_gamezone_admin() to authenticated;
+grant execute on function public.is_gamezone_admin() to anon, authenticated;
 
 alter table public.profiles enable row level security;
 alter table public.user_roles enable row level security;
