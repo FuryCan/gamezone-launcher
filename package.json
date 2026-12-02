@@ -1,6 +1,6 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "GameZone Ailesi Windows oyun merkezi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check renderer.js && node scripts/check-catalog.cjs"
+    "check": "node --check main.cjs && node --check preload.cjs && node --check renderer.js && node --check scripts/check-catalog.cjs && node scripts/check-catalog.cjs"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -23,7 +23,7 @@
     "directories": { "output": "release" },
     "files": [
       "main.cjs", "preload.cjs", "index.html", "renderer.js",
-      "styles.css", "games.json", "package.json"
+      "styles.css", "games.json", "package.json", "supabase/schema.sql"
     ],
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }]
