@@ -419,7 +419,9 @@ async function startGameDownload(game) {
       gameId: game.id,
       title: game.title,
       downloadUrl: game.downloadUrl,
-      fileName: game.fileName
+      fileName: game.fileName,
+      version: game.version,
+      installType: game.installType
     });
     showToast("İndirme kuyruğa eklendi: " + result.fileName);
     setView("downloads");
@@ -449,7 +451,8 @@ function openDetails(game) {
     '<button type="button" class="button-detail" data-action="favorite" data-id="' + safeText(game.id) + '">' +
     (favoriteIds.has(game.id) ? "★ Favorilerde" : "☆ Favorilere ekle") + '</button>' +
     (installed ? '<button type="button" class="button-detail" data-action="' + (installed.launchPath ? "launch-game" : "select-exe") +
-    '" data-id="' + safeText(game.id) + '">' + (installed.launchPath ? "Oyunu başlat" : "EXE seç") + '</button>' : "") +
+    '" data-id="' + safeText(game.id) + '">' + (installed.launchPath ? "Oyunu başlat" : "EXE seç") + '</button>' :
+    '<button type="button" class="button-detail" data-action="register-installed" data-id="' + safeText(game.id) + '">Kurulu oyunu ekle</button>') +
     '</div></div>';
 
   modal.classList.remove("hidden");
@@ -645,6 +648,23 @@ async function handleAction(action, id, button) {
       render();
     } catch (error) {
       showToast("Kurulum işlemi başarısız: " + error.message);
+    }
+    return;
+  }
+  if (action === "register-installed") {
+    const game = allGames.find(item => item.id === id);
+    if (!game) return;
+    try {
+      const result = await window.gamezone.registerInstalledGame({
+        gameId: game.id,
+        title: game.title,
+        version: game.version
+      });
+      await refreshInstalled();
+      if (result) showToast("Kurulu oyun GameZone'a eklendi.");
+      render();
+    } catch (error) {
+      showToast("Oyun eklenemedi: " + error.message);
     }
     return;
   }
