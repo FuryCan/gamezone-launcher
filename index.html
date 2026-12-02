@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GameZone Launcher</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+<div class="app-shell">
+<aside class="sidebar">
+  <div class="brand"><div class="brand-mark">GZ</div><div><b>GAMEZONE</b><small>OYUN MERKEZİ</small></div></div>
+  <div class="nav-label">MENÜ</div>
+  <button class="nav active" data-view="home">⌂ <span>Ana Sayfa</span></button>
+  <button class="nav" data-view="library">▦ <span>Oyun Kütüphanesi</span></button>
+  <button class="nav" data-view="downloads">⇩ <span>İndirmeler</span></button>
+  <div class="sidebar-bottom"><div class="user-avatar">G</div><div><b>Misafir</b><small>Yerel önizleme</small></div></div>
+</aside>
+<main class="main">
+<header class="topbar"><div><span class="eyebrow">GAMEZONE AİLESİ</span><h1 id="page-title">Oyun dünyana hoş geldin.</h1></div><div class="top-actions"><span class="status-dot"></span><span>Bağlantı hazır</span><button id="update-check" class="ghost">Güncellemeleri kontrol et</button></div></header>
+<section class="hero"><div class="hero-copy"><span class="pill">YENİ NESİL OYUN MERKEZİ</span><h2>Oyunlarını tek<br>bir yerden yönet.</h2><p>GameZone kütüphaneni keşfet, oyun bağlantılarına ulaş ve launcher güncellemelerini takip et.</p><button class="primary" id="browse-games">Kütüphaneyi keşfet <b>→</b></button></div><div class="hero-art"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="controller">⌘</div><div class="art-caption">PLAY YOUR WAY</div></div></section>
+<div id="update-banner" class="update-banner hidden"></div>
+<div class="section-head"><div><span class="eyebrow">KEŞFET</span><h2>Öne çıkan oyunlar</h2></div><input id="search" placeholder="Oyun ara..."></div>
+<div class="filters" id="filters"><button class="filter active" data-category="Tümü">Tümü</button><button class="filter" data-category="Aksiyon">Aksiyon</button><button class="filter" data-category="Macera">Macera</button><button class="filter" data-category="Strateji">Strateji</button></div>
+<section id="game-grid" class="game-grid"></section>
+<footer>GameZone Launcher <span>•</span> Erken erişim sürümü</footer>
+</main></div>
+<script src="renderer.js"></script></body></html>
