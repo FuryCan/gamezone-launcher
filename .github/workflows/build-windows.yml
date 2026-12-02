@@ -18,8 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Install dependencies and resolve lockfile
-        run: npm install --no-audit --no-fund
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
       - name: Check source syntax and catalogue
         run: npm run check
       - name: Run unit tests

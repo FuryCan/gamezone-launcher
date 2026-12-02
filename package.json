@@ -23,13 +23,29 @@
   "build": {
     "appId": "com.gamezone.launcher",
     "productName": "GameZone Launcher",
-    "directories": { "output": "release" },
+    "directories": {
+      "output": "release"
+    },
     "files": [
-      "main.cjs", "preload.cjs", "backend.cjs", "download-manager.cjs",
-      "index.html", "renderer.js", "styles.css", "games.json", "package.json"
+      "main.cjs",
+      "preload.cjs",
+      "backend.cjs",
+      "download-manager.cjs",
+      "index.html",
+      "renderer.js",
+      "styles.css",
+      "games.json",
+      "package.json"
     ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "GameZone-Launcher-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -38,6 +54,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },
-    "publish": [{ "provider": "github", "owner": "FuryCan", "repo": "gamezone-launcher" }]
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "FuryCan",
+        "repo": "gamezone-launcher",
+        "releaseType": "release"
+      }
+    ]
   }
 }

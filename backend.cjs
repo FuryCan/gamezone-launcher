@@ -206,7 +206,9 @@ class BackendService {
     const category = String(input.category || '').trim();
     const description = String(input.description || '').trim();
     const version = String(input.version || '').trim();
-    const slug = String(input.slug || title).trim().toLowerCase()
+    const transliteration = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' };
+    const slug = String(input.slug || title).trim().toLocaleLowerCase('tr')
+      .replace(/[çğıöşü]/g, character => transliteration[character])
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     if (!title || !category || !version || !slug) throw new Error('Oyun adı, kategori ve sürüm zorunludur.');
 
@@ -220,10 +222,10 @@ class BackendService {
       download_url: downloadUrl || null,
       file_name: String(input.fileName || '').trim() || null,
       sha256: sha256 || null,
-      file_size_bytes: Math.max(0, Number(input.fileSizeBytes) || 0),
+      file_size_bytes: safeInteger(input.fileSizeBytes),
       package_type: ['zip', 'installer', 'portable'].includes(input.packageType) ? input.packageType : 'zip',
       is_published: Boolean(input.isPublished),
-      sort_order: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : 0,
+      sort_order: safeInteger(input.sortOrder),
       updated_at: new Date().toISOString()
     };
 
@@ -265,7 +267,7 @@ class BackendService {
       download_url: downloadUrl,
       file_name: String(input.fileName || '').trim() || null,
       sha256: sha256 || null,
-      file_size_bytes: Math.max(0, Number(input.fileSizeBytes) || 0),
+      file_size_bytes: safeInteger(input.fileSizeBytes),
       package_type: ['zip', 'installer', 'portable'].includes(input.packageType) ? input.packageType : 'zip',
       release_notes: String(input.releaseNotes || '').trim(),
       is_mandatory: Boolean(input.isMandatory),
@@ -287,6 +289,11 @@ function validateOptionalHttps(value, label) {
   }
   if (url.protocol !== 'https:') throw new Error(label + ' HTTPS olmalı.');
   return url.toString();
+}
+
+function safeInteger(value) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 function formatBytes(value) {

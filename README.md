@@ -7,20 +7,20 @@ GameZone Ailesi için Windows 10/11 x64 masaüstü oyun merkezi. Erken erişim s
 - Modern Windows masaüstü arayüzü; oyun kataloğu, arama, kategori filtresi ve favoriler
 - Doğrudan HTTPS oyun dosyaları için uygulama içi indirme kuyruğu
 - İndirme yüzdesi, geçici dosyaya yazma, duraklatma/devam ettirme, iptal ve uygulama yeniden açıldığında kuyruk durumunun geri yüklenmesi
-- İsteğe bağlı SHA-256 doğrulaması
+- HTTP Range destekleyen sunucularda devam ettirme; isteğe bağlı SHA-256 kontrolü
 - İndirilen ZIP dosyalarını seçilen klasöre çıkarma
-- EXE/MSI yükleyicisini kullanıcı onayıyla açma; oyun EXE yolunu seçip launcher içinden başlatma
+- EXE/MSI yükleyicisini ana süreçte onay alarak açma; oyun EXE yolunu seçip launcher içinden başlatma
 - İndirme klasörü seçimi
 - Supabase Auth kayıt/giriş/çıkış, çevrimiçi oyun kataloğu ve yönetici işlemleri için istemci entegrasyonu
 - Yönetici panelinde oyun ekleme/düzenleme/silme ve oyun yaması yayınlama
-- GitHub Releases'e yayın yapıldığında launcher sürümü güncelleme altyapısı
+- GitHub Releases üzerinden launcher sürümü güncelleme altyapısı
 
 ## Geliştirme
 
 Node.js 24 ve npm gerekir.
 
 ```bash
-npm install
+npm ci
 npm start
 ```
 
@@ -31,13 +31,19 @@ npm run check
 npm test
 ```
 
-## Windows EXE
+## Windows EXE test derlemesi
 
 ```bash
 npm run dist:win
 ```
 
-Kurulum dosyası `release/` klasöründe oluşur. `main` dalına her push yapıldığında GitHub Actions Windows x64 derlemesi, katalog/sözdizimi kontrolü ve birim testlerini çalıştırır. Derleme sonucu Actions > ilgili workflow run > Artifacts bölümünden indirilir. İlk başarılı Actions çalışması `package-lock.json` dosyasını oluşturup repoya ekler; sonraki derlemeler bu kilit dosyasını kullanır.
+Kurulum dosyası `release/` klasöründe oluşur. `main` dalına her push yapıldığında GitHub Actions, sabitlenmiş `package-lock.json` ile Windows x64 test derlemesi, katalog/sözdizimi kontrolü ve birim testlerini çalıştırır. Derleme sonucu Actions > ilgili workflow run > Artifacts bölümünden indirilir. Test derlemesi GitHub Release yayınlamaz.
+
+## Gerçek launcher güncellemesi yayınlama
+
+`package.json` içindeki sürümü artır ve buna denk gelen `vX.Y.Z` Git tag'ini GitHub'a gönder (örneğin `v0.3.1`). `.github/workflows/release-windows.yml` workflow'u testleri çalıştırır, Windows NSIS kurulum dosyasını üretir ve GitHub Release'e kurulum dosyası ile electron-updater `latest.yml` metaverisini yayımlar. Yayınlanan sonraki sürümleri kurulu launcher başlangıçta kontrol eder ve kullanıcıya indirme/kurma bildirimi gösterir.
+
+GitHub Release yayınlamak için workflow'un `GITHUB_TOKEN` yetkisi kullanılır; repoda PAT veya token saklanmaz. Release tag'i `package.json` sürümüyle aynı olmak zorundadır. İlk gerçek release henüz yayınlanmamıştır.
 
 ## Supabase backend kurulumu
 
@@ -70,8 +76,8 @@ Yönetici panelinde mümkünse doğrudan dosyaya giden HTTPS indirme adresi gir.
 
 Paket türleri:
 - `zip`: İndirme bittikten sonra seçilen klasöre çıkarılır ve oyun EXE'si seçilebilir.
-- `installer`: Kullanıcının açık onayıyla indirilen EXE/MSI çalıştırılır.
-- `portable`: Arşiv seçilmişse ZIP gibi çıkarılır; ardından çalıştırılabilir dosya seçilebilir.
+- `installer`: Kullanıcının onayıyla indirilen EXE/MSI çalıştırılır.
+- `portable`: ZIP arşiviyse çıkarılır; ardından çalıştırılabilir dosya seçilebilir.
 
 Oyun dosyalarını Google Drive/MEGA gibi servislerde barındırırken, servis linkinin doğrudan dosya indirmeye izin verdiğini test et. HTML ara sayfaları veya kota/erişim ekranları oyun dosyası yerine inebilir.
 
@@ -80,8 +86,9 @@ Oyun dosyalarını Google Drive/MEGA gibi servislerde barındırırken, servis l
 - Supabase projesi ve oyun kayıtları bu repoya otomatik oluşturulmaz. Önce SQL şeması ve proje anahtarları kurulmalıdır.
 - Yönetici hesabı ilk kez elle yetkilendirilir.
 - ZIP çıkarma desteklenir; RAR/7z otomatik çıkarma bu sürümde yoktur.
-- EXE/MSI yükleyicileri otomatik ve sessiz kurulmaz; kullanıcı onayıyla açılır. Gerçek kurulum dizinini oyun yükleyicisi belirler.
+- EXE/MSI yükleyicileri sessiz kurulmaz; kullanıcı onayıyla Windows'a açılır. Gerçek kurulum dizinini oyun yükleyicisi belirler.
 - Oyun başlatmak için kurulumdan sonra EXE dosyası bir kez elle seçilir.
 - Yama yayınlama ve yama indirme mevcut; oyun içi binary patch/delta uygulama motoru yoktur.
 - Windows kod imzası sertifikası henüz eklenmemiştir; bu nedenle SmartScreen uyarısı görülebilir.
-- Launcher otomatik güncellemesinin çalışması için yeni sürümün GitHub Releases'e `latest.yml` ve kurulum dosyalarıyla birlikte yayınlanması gerekir. Actions artifact derlemesi tek başına release yayınlamaz.
+- Gerçek otomatik güncelleme yalnızca ilk GitHub Release (tag ile) yayımlandıktan sonra çalışır.
+- Supabase hesabında şu anda bağlı bir proje yok; hesaplar ve çevrimiçi yönetici özellikleri proje kurulup SQL şeması çalıştırıldıktan sonra etkinleşir.

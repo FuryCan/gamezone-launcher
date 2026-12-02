@@ -1,0 +1,32 @@
+name: GameZone Publish Release
+on:
+  push:
+    tags:
+      - "v*.*.*"
+permissions:
+  contents: write
+concurrency:
+  group: gamezone-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify release tag matches package version
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Check source syntax and catalogue
+        run: npm run check
+      - name: Run unit tests
+        run: npm test
+      - name: Build and publish Windows installer plus update metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis --publish always

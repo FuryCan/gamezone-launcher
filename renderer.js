@@ -378,7 +378,7 @@ function renderDownloads() {
         ' · ' + safeText(formatBytes(item.bytesDownloaded)) +
         (item.totalBytes ? ' / ' + safeText(formatBytes(item.totalBytes)) : '') + '</p></div>' +
         '<span class="download-status status-' + safeText(item.status) + '">' + status + '</span></div>' +
-        '<div class="progress-track"><span style="width:' + (item.status === 'completed' ? 100 : progress) + '%"></span></div>' +
+        '<progress class="progress-track" max="100" value="' + (item.status === 'completed' ? 100 : progress) + '"></progress>' +
         '<div class="download-bottom"><span>' + (item.status === 'completed' ? 'Dosya hazır' : progress + '%') +
         (item.error ? ' · ' + safeText(item.error) : '') + '</span><div class="download-actions">' +
         (canPause ? '<button type="button" data-action="pause-download" data-id="' + safeText(item.id) + '">Duraklat</button>' : '') +

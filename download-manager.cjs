@@ -27,7 +27,7 @@ function safeFileName(value) {
     .replace(/[. ]+$/g, '')
     .trim();
   if (!base || base === '.' || base === '..') return 'game-download.bin';
-  const deviceName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$)/i;
+  const deviceName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])($|[.])/i;
   const safeBase = deviceName.test(base) ? '_' + base : base;
   return safeBase.slice(0, 170);
 }
