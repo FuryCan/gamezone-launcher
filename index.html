@@ -1,22 +1,104 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GameZone Launcher</title><link rel="stylesheet" href="styles.css"></head>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#090b12">
+  <title>GameZone Launcher</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
 <body>
-<div class="app-shell">
-<aside class="sidebar">
-  <div class="brand"><div class="brand-mark">GZ</div><div><b>GAMEZONE</b><small>OYUN MERKEZİ</small></div></div>
-  <div class="nav-label">MENÜ</div>
-  <button class="nav active" data-view="home">⌂ <span>Ana Sayfa</span></button>
-  <button class="nav" data-view="library">▦ <span>Oyun Kütüphanesi</span></button>
-  <button class="nav" data-view="downloads">⇩ <span>İndirmeler</span></button>
-  <div class="sidebar-bottom"><div class="user-avatar">G</div><div><b>Misafir</b><small>Yerel önizleme</small></div></div>
-</aside>
-<main class="main">
-<header class="topbar"><div><span class="eyebrow">GAMEZONE AİLESİ</span><h1 id="page-title">Oyun dünyana hoş geldin.</h1></div><div class="top-actions"><span class="status-dot"></span><span>Bağlantı hazır</span><button id="update-check" class="ghost">Güncellemeleri kontrol et</button></div></header>
-<section class="hero"><div class="hero-copy"><span class="pill">YENİ NESİL OYUN MERKEZİ</span><h2>Oyunlarını tek<br>bir yerden yönet.</h2><p>GameZone kütüphaneni keşfet, oyun bağlantılarına ulaş ve launcher güncellemelerini takip et.</p><button class="primary" id="browse-games">Kütüphaneyi keşfet <b>→</b></button></div><div class="hero-art"><div class="orb orb-one"></div><div class="orb orb-two"></div><div class="controller">⌘</div><div class="art-caption">PLAY YOUR WAY</div></div></section>
-<div id="update-banner" class="update-banner hidden"></div>
-<div class="section-head"><div><span class="eyebrow">KEŞFET</span><h2>Öne çıkan oyunlar</h2></div><input id="search" placeholder="Oyun ara..."></div>
-<div class="filters" id="filters"><button class="filter active" data-category="Tümü">Tümü</button><button class="filter" data-category="Aksiyon">Aksiyon</button><button class="filter" data-category="Macera">Macera</button><button class="filter" data-category="Strateji">Strateji</button></div>
-<section id="game-grid" class="game-grid"></section>
-<footer>GameZone Launcher <span>•</span> Erken erişim sürümü</footer>
-</main></div>
-<script src="renderer.js"></script></body></html>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="GameZone ana sayfa" data-view-link="home">
+        <span class="brand-mark">GZ</span>
+        <span class="brand-copy"><b>GAMEZONE</b><small>OYUN MERKEZİ</small></span>
+      </a>
+      <div class="nav-label">MENÜ</div>
+      <nav class="nav-list" aria-label="Ana menü">
+        <button class="nav active" type="button" data-view="home"><span class="nav-icon">⌂</span><span>Ana Sayfa</span></button>
+        <button class="nav" type="button" data-view="library"><span class="nav-icon">▦</span><span>Oyun Kütüphanesi</span></button>
+        <button class="nav" type="button" data-view="favorites"><span class="nav-icon">☆</span><span>Favoriler</span><span class="nav-count" id="favorite-count">0</span></button>
+        <button class="nav" type="button" data-view="downloads"><span class="nav-icon">↗</span><span>İndirme Geçmişi</span></button>
+      </nav>
+      <div class="sidebar-note">
+        <div class="note-icon">✦</div>
+        <b>GameZone senin alanın.</b>
+        <p>Favorilerini ve açtığın indirme sayfalarını bu bilgisayarda sakla.</p>
+      </div>
+      <div class="sidebar-bottom">
+        <div class="user-avatar">G</div>
+        <div class="user-copy"><b>Misafir</b><small>Yerel profil</small></div>
+        <span class="local-indicator" title="Veriler bu cihazda saklanır"></span>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="heading-copy">
+          <span class="eyebrow">GAMEZONE AİLESİ</span>
+          <h1 id="page-title">Oyun dünyana hoş geldin.</h1>
+          <p id="page-subtitle">Kütüphaneni keşfet, favorilerini düzenle.</p>
+        </div>
+        <div class="top-actions">
+          <span class="connection"><i class="status-dot"></i> Uygulama hazır</span>
+          <button id="update-check" class="ghost" type="button"><span>⟳</span> Güncellemeleri kontrol et</button>
+        </div>
+      </header>
+
+      <section class="hero" id="hero">
+        <div class="hero-copy">
+          <span class="pill"><i></i> YENİ NESİL OYUN MERKEZİ</span>
+          <h2>Oyunlarını tek<br>bir yerden yönet.</h2>
+          <p>GameZone kütüphaneni keşfet, oyunlarını favorilerine ekle ve indirme sayfalarına hızlıca ulaş.</p>
+          <button class="primary" id="browse-games" type="button">Kütüphaneyi keşfet <b>→</b></button>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orb orb-one"></div><div class="orb orb-two"></div>
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="controller">⌘</div><div class="art-caption">PLAY YOUR WAY</div>
+        </div>
+        <div class="hero-glow"></div>
+      </section>
+
+      <section id="update-banner" class="update-banner hidden" aria-live="polite"></section>
+
+      <section class="catalog-section">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow" id="section-eyebrow">KEŞFET</span>
+            <h2 id="section-title">Öne çıkan oyunlar</h2>
+          </div>
+          <label class="search-box">
+            <span>⌕</span>
+            <input id="search" type="search" placeholder="Oyun ara..." autocomplete="off" aria-label="Oyun ara">
+            <kbd>CTRL K</kbd>
+          </label>
+        </div>
+        <div class="filter-row">
+          <div class="filters" id="filters" aria-label="Kategori filtreleri"></div>
+          <span class="results-count" id="results-count"></span>
+        </div>
+        <section id="game-grid" class="game-grid" aria-live="polite"></section>
+        <div id="history-note" class="history-note hidden">Bu sürüm indirme bağlantılarını tarayıcıda açar. Uygulama içi indirme ilerlemesi henüz etkin değildir.</div>
+      </section>
+
+      <footer>
+        <span>GAMEZONE LAUNCHER</span><span class="footer-separator">•</span>
+        <span>Erken erişim 0.2.0</span><span class="footer-right">GameZone Ailesi</span>
+      </footer>
+    </main>
+  </div>
+
+  <div id="game-modal" class="modal hidden" aria-hidden="true">
+    <button class="modal-scrim" type="button" data-action="close-modal" aria-label="Pencereyi kapat"></button>
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" type="button" data-action="close-modal" aria-label="Kapat">×</button>
+      <div id="modal-content"></div>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>
