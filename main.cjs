@@ -154,7 +154,9 @@ async function cloudRequest(apiPath, options = {}) {
     ...(options.headers || {})
   };
   if (options.token) headers.Authorization = "Bearer " + options.token;
-  else if (options.useAnonAuthorization !== false) headers.Authorization = "Bearer " + cloud.key;
+  else if (options.useAnonAuthorization !== false && !cloud.key.startsWith("sb_publishable_")) {
+    headers.Authorization = "Bearer " + cloud.key;
+  }
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
   const response = await fetch(url, {
@@ -371,10 +373,12 @@ async function runDownload(task) {
 
 function pumpDownloadQueue() {
   if (activeDownloads >= MAX_PARALLEL_DOWNLOADS) return;
-  const next = [...downloadJobs.values()].find(task => task.state === "queued");
+  const next = [...downloadJobs.values()].find(task => task.state === "queued" && !task.running);
   if (!next) return;
+  next.running = true;
   activeDownloads++;
   runDownload(next).finally(() => {
+    next.running = false;
     activeDownloads--;
     if (next.state === "cancelled") downloadJobs.delete(next.id);
     pumpDownloadQueue();
