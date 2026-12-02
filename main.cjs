@@ -237,6 +237,8 @@ function emitDownload(task) {
     id: task.id,
     gameId: task.gameId,
     title: task.title,
+    version: task.version || "1.0.0",
+    installType: task.installType || "zip",
     fileName: task.fileName,
     state: task.state,
     bytesReceived: task.bytesReceived || 0,
@@ -297,6 +299,12 @@ async function runDownload(task) {
     );
 
     if (response.status === 416 && offset > 0) {
+      const range = response.headers.get("content-range") || "";
+      const match = range.match(/\*\/(\d+)$/);
+      await response.body?.cancel().catch(() => {});
+      if (!match || Number(match[1]) !== offset) {
+        throw new Error("Sunucu devam ettirilen indirmeyi doğrulayamadı. İndirmeyi iptal edip yeniden başlat.");
+      }
       task.totalBytes = offset;
     } else {
       if (response.status !== 200 && response.status !== 206) {
@@ -500,6 +508,8 @@ ipcMain.handle("start-download", async (_event, input) => {
     id: randomUUID(),
     gameId,
     title,
+    version: String(input?.version || "1.0.0").slice(0, 40),
+    installType: ["zip", "installer", "portable"].includes(input?.installType) ? input.installType : "zip",
     url,
     fileName: path.basename(destination),
     destination,
@@ -597,19 +607,35 @@ ipcMain.handle("install-download", async (_event, id) => {
   if (!task || task.state !== "completed") throw new Error("Önce indirme işlemini tamamlamalısın.");
 
   const extension = path.extname(task.fileName).toLowerCase();
+  if (extension === ".exe" && task.installType === "portable") {
+    const record = {
+      id: task.gameId,
+      title: task.title,
+      version: task.version || "1.0.0",
+      installDir: path.dirname(task.destination),
+      launchPath: path.basename(task.destination),
+      installedAt: new Date().toISOString()
+    };
+    installedGames.set(task.gameId, record);
+    await saveInstalledGames();
+    send("installed-games-update", [...installedGames.values()]);
+    return { state: "installed", message: "Taşınabilir oyun kütüphaneye eklendi." };
+  }
   if (extension === ".exe") {
     const child = spawn(task.destination, [], { detached: true, stdio: "ignore", windowsHide: false });
     child.unref();
-    return { state: "installer-opened", message: "Kurulum dosyası açıldı. Kurulumu tamamladıktan sonra oyun yolunu seçebilirsin." };
+    return { state: "installer-opened", message: "Kurulum dosyası açıldı. Kurulum tamamlanınca oyunu kurulu oyunlara ekle." };
   }
   if (extension !== ".zip") throw new Error("Otomatik çıkarma yalnızca ZIP arşivlerini destekliyor.");
 
   const gameDirName = safeFileName(task.gameId);
-  const target = path.join(settings.downloadFolder, "Games", gameDirName);
+  const versionDir = safeFileName(task.version || "current");
+  const target = path.join(settings.downloadFolder, "Games", gameDirName, versionDir);
   await extractZip(task.destination, target);
   const record = {
     id: task.gameId,
     title: task.title,
+    version: task.version || "1.0.0",
     installDir: target,
     launchPath: "",
     installedAt: new Date().toISOString()
@@ -651,6 +677,42 @@ ipcMain.handle("launch-game", async (_event, gameId) => {
   const child = spawn(executable, [], { cwd: record.installDir, detached: true, stdio: "ignore" });
   child.unref();
   return true;
+});
+
+
+ipcMain.handle("register-installed-game", async (_event, input) => {
+  const id = String(input?.gameId || "");
+  const title = String(input?.title || "Oyun").slice(0, 120);
+  const folderResult = await dialog.showOpenDialog(win, {
+    properties: ["openDirectory", "createDirectory"]
+  });
+  if (folderResult.canceled || !folderResult.filePaths[0]) return null;
+
+  const installDir = path.resolve(folderResult.filePaths[0]);
+  const exeResult = await dialog.showOpenDialog(win, {
+    defaultPath: installDir,
+    properties: ["openFile"],
+    filters: [{ name: "Windows uygulaması", extensions: ["exe"] }]
+  });
+  if (exeResult.canceled || !exeResult.filePaths[0]) return null;
+
+  const executable = path.resolve(exeResult.filePaths[0]);
+  if (!isInsideDirectory(installDir, executable)) {
+    throw new Error("Seçilen EXE dosyası seçtiğin oyun klasörünün içinde olmalı.");
+  }
+
+  const record = {
+    id,
+    title,
+    version: String(input?.version || "1.0.0"),
+    installDir,
+    launchPath: path.relative(installDir, executable),
+    installedAt: new Date().toISOString()
+  };
+  installedGames.set(id, record);
+  await saveInstalledGames();
+  send("installed-games-update", [...installedGames.values()]);
+  return record;
 });
 
 ipcMain.handle("get-installed-games", () => [...installedGames.values()]);
