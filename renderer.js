@@ -621,12 +621,16 @@ async function handleAdminForm(form) {
   if (button) button.disabled = true;
   try {
     if (form.id === 'game-form') {
-      values.isPublished = form.elements.isPublished.checked;
+      const publishedField = form.querySelector('[name="isPublished"]');
+      if (!publishedField) throw new Error('Yayın durumu alanı bulunamadı. Formu yenileyip tekrar dene.');
+      values.isPublished = publishedField.checked;
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
       await window.gamezone.saveGame(values);
       showToast('Oyun kaydedildi.');
     } else {
-      values.isMandatory = form.elements.isMandatory.checked;
+      const mandatoryField = form.querySelector('[name="isMandatory"]');
+      if (!mandatoryField) throw new Error('Zorunlu güncelleme alanı bulunamadı. Formu yenileyip tekrar dene.');
+      values.isMandatory = mandatoryField.checked;
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
       await window.gamezone.publishUpdate(values);
       showToast('Yama kaydedildi.');
@@ -655,7 +659,8 @@ function editGame(id) {
   form.elements.packageType.value = game.packageType;
   form.elements.fileSizeBytes.value = String(game.sizeBytes || 0);
   form.elements.sha256.value = game.sha256;
-  form.elements.isPublished.checked = game.isPublished;
+  const publishedField = form.querySelector('[name="isPublished"]');
+  if (publishedField) publishedField.checked = game.isPublished;
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
   showToast('Oyun bilgileri düzenleme alanına yüklendi.');
 }
