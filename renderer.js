@@ -213,7 +213,8 @@ async function loadFavorites() {
     const legacy = JSON.parse(localStorage.getItem('gamezone:favorites') || '[]');
     if (favoriteIds.size === 0 && Array.isArray(legacy) && legacy.length) {
       favoriteIds = new Set(legacy.filter(id => typeof id === 'string'));
-      await window.gamezone.saveFavorites([...favoriteIds]);
+      const migrated = await window.gamezone.saveFavorites([...favoriteIds]);
+      favoriteIds = new Set(Array.isArray(migrated) ? migrated : [...favoriteIds]);
     }
     localStorage.removeItem('gamezone:favorites');
   } catch {
