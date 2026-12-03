@@ -391,7 +391,8 @@ class DownloadManager {
     const sourceUrl = validateHttpsUrl(job.url);
     const provider = shareProvider(sourceUrl);
     const startUrl = provider === 'google-drive' ? googleDriveDownloadUrl(sourceUrl) : sourceUrl.toString();
-    let result = await this.fetchFollowingRedirects(startUrl, signal, 0);
+    // Fetch share pages without a byte range, but preserve resume requests for direct URLs.
+    let result = await this.fetchFollowingRedirects(startUrl, signal, provider ? 0 : offset);
     let response = result.response;
     const contentType = String(response.headers.get('content-type') || '').toLowerCase();
     if (contentType.includes('text/html')) {
@@ -412,10 +413,6 @@ class DownloadManager {
       if (resolved.cookie) headers.Cookie = resolved.cookie;
       if (resolved.referer) headers.Referer = resolved.referer;
       result = await this.fetchFollowingRedirects(resolved.url, signal, offset, headers);
-      response = result.response;
-    } else if (offset > 0) {
-      await response.body?.cancel().catch(() => {});
-      result = await this.fetchFollowingRedirects(startUrl, signal, offset);
       response = result.response;
     }
     const finalType = String(response.headers.get('content-type') || '').toLowerCase();
