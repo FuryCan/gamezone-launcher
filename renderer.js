@@ -456,7 +456,7 @@ function renderAdmin() {
         '<div class="form-grid"><label>Dosya boyutu (byte)<input name="fileSizeBytes" type="number" min="0" value="0"></label>' +
         '<label>SHA-256 (isteğe bağlı)<input name="sha256" maxlength="64" placeholder="64 karakter"></label></div>' +
         '<label class="check-label"><input type="checkbox" name="isPublished" checked> Katalogda yayınla</label>' +
-        '<div class="form-actions"><button type="submit" class="primary">Kaydet</button>' +
+        '<div class="form-actions"><button type="button" class="primary" data-action="save-game">Kaydet</button>' +
         '<button type="reset" class="button-detail" id="game-reset">Temizle</button></div>' +
       '</form></section>' +
       '<section class="admin-card"><div class="admin-heading"><span class="eyebrow">YAMA YÖNETİMİ</span><h3>Oyun güncellemesi yayınla</h3></div>' +
@@ -615,6 +615,7 @@ async function handleFounderSubmit(form) {
 }
 
 async function handleAdminForm(form) {
+  if (!form.reportValidity()) return;
   const values = formValues(form);
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
@@ -664,6 +665,11 @@ async function performAction(button) {
   const id = button.dataset.id;
 
   if (action === 'close-modal') return closeModal();
+  if (action === 'save-game') {
+    const form = document.getElementById('game-form');
+    if (form) await handleAdminForm(form);
+    return;
+  }
   if (action === 'favorite') {
     const game = games.find(item => item.id === id);
     if (game) {
