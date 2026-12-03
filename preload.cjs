@@ -12,8 +12,10 @@ contextBridge.exposeInMainWorld('gamezone', {
   getFavorites: () => ipcRenderer.invoke('favorites:get'),
   saveFavorites: ids => ipcRenderer.invoke('favorites:save', ids),
 
+  registerMember: input => ipcRenderer.invoke('member:register', input),
+  loginMember: input => ipcRenderer.invoke('member:login', input),
+  logoutMember: () => ipcRenderer.invoke('member:logout'),
   getFounderState: () => ipcRenderer.invoke('founder:state'),
-  setupFounder: input => ipcRenderer.invoke('founder:setup', input),
   loginFounder: input => ipcRenderer.invoke('founder:login', input),
   logoutFounder: () => ipcRenderer.invoke('founder:logout'),
 
