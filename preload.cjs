@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('gamezone', {
   chooseGameExecutable: gameId => ipcRenderer.invoke('games:choose-executable', gameId),
   getInstalledGames: () => ipcRenderer.invoke('games:get-installed'),
   launchGame: gameId => ipcRenderer.invoke('games:launch', gameId),
+  uninstallGame: gameId => ipcRenderer.invoke('games:uninstall', gameId),
 
   onUpdateStatus: callback => subscribe('update:status', callback),
   onDownloadsChanged: callback => subscribe('downloads:changed', callback),

@@ -36,6 +36,34 @@ function validSha256(value) {
   return !value || /^[a-f0-9]{64}$/i.test(String(value));
 }
 
+function makeDownloadFileName(title, fileName, packageType = 'zip') {
+  let candidate = String(fileName || '').trim();
+  if (!candidate) {
+    const stem = String(title || 'game-download').normalize('NFKC')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ')
+      .trim().replace(/\s+/g, '-').replace(/^[. ]+|[. ]+$/g, '') || 'game-download';
+    candidate = stem + (packageType === 'installer' ? '.exe' : '.zip');
+  } else if (!path.extname(candidate)) {
+    candidate += packageType === 'installer' ? '.exe' : '.zip';
+  }
+  return safeFileName(candidate);
+}
+
+function extractContentDispositionFilename(value) {
+  const header = String(value || '');
+  const extended = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header);
+  let candidate = '';
+  if (extended) {
+    candidate = extended[1].trim().replace(/^["']|["']$/g, '');
+    try { candidate = decodeURIComponent(candidate); } catch {}
+  } else {
+    const ordinary = /filename\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;]+))/i.exec(header);
+    candidate = ordinary ? (ordinary[1] || ordinary[2] || ordinary[3] || '').trim() : '';
+  }
+  const clean = safeFileName(candidate.replace(/^["']|["']$/g, ''));
+  return candidate && path.extname(clean) ? clean : '';
+}
+
 function publicJob(job) {
   return {
     id: job.id,
@@ -186,6 +214,8 @@ class DownloadManager {
           const restored = {
             ...row,
             abortController: null,
+            stopReason: null,
+            resumeRequested: false,
             status: row.status === 'downloading' ? 'paused' : row.status,
             error: row.status === 'downloading' ? 'Uygulama kapanınca indirme durduruldu.' : row.error
           };
@@ -234,7 +264,10 @@ class DownloadManager {
 
   async add(input) {
     const url = validateHttpsUrl(input?.url);
-    const requestedName = safeFileName(input?.fileName || path.basename(url.pathname) || 'game-download.bin');
+    const packageType = ['zip', 'installer', 'portable'].includes(input?.packageType)
+      ? input.packageType : 'zip';
+    const hasCustomFileName = Boolean(String(input?.fileName || '').trim());
+    const requestedName = makeDownloadFileName(input?.title, input?.fileName, packageType);
     const directory = this.defaultDirectory;
     await fs.mkdir(directory, { recursive: true });
     const id = crypto.randomUUID();
@@ -251,8 +284,10 @@ class DownloadManager {
       partPath,
       directory,
       sha256: String(input?.sha256 || '').toLowerCase(),
-      packageType: ['zip', 'installer', 'portable'].includes(input?.packageType)
-        ? input.packageType : 'zip',
+      packageType,
+      autoFileName: !hasCustomFileName,
+      stopReason: null,
+      resumeRequested: false,
       status: 'queued',
       bytesDownloaded: 0,
       totalBytes: 0,
@@ -281,12 +316,17 @@ class DownloadManager {
           .some(value => value.toLocaleLowerCase() === normalized)
       );
       if (reserved) continue;
-      try {
-        await fs.access(candidate);
-      } catch (error) {
-        if (error.code === 'ENOENT') return candidate;
-        throw error;
+      let occupied = false;
+      for (const testPath of [candidate, candidate + '.part']) {
+        try {
+          await fs.access(testPath);
+          occupied = true;
+          break;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
       }
+      if (!occupied) return candidate;
     }
     throw new Error('Bu klasörde aynı adlı çok fazla dosya var.');
   }
@@ -294,6 +334,8 @@ class DownloadManager {
   async pause(id) {
     const job = this.jobs.get(id);
     if (!job || !['queued', 'downloading'].includes(job.status)) return false;
+    job.stopReason = 'paused';
+    job.resumeRequested = false;
     job.status = 'paused';
     job.error = null;
     job.abortController?.abort(new Error('Kullanıcı indirmeyi duraklattı.'));
@@ -304,6 +346,14 @@ class DownloadManager {
   async resume(id) {
     const job = this.jobs.get(id);
     if (!job || !['paused', 'error'].includes(job.status)) return false;
+    if (this.activeId === id && job.abortController) {
+      job.resumeRequested = true;
+      job.error = null;
+      this.emitChange();
+      return true;
+    }
+    job.stopReason = null;
+    job.resumeRequested = false;
     job.error = null;
     job.status = 'queued';
     this.emitChange();
@@ -314,6 +364,8 @@ class DownloadManager {
   async cancel(id) {
     const job = this.jobs.get(id);
     if (!job || ['completed', 'cancelled'].includes(job.status)) return false;
+    job.stopReason = 'cancelled';
+    job.resumeRequested = false;
     job.status = 'cancelled';
     job.abortController?.abort(new Error('İndirme iptal edildi.'));
     if (this.activeId !== id) await fs.rm(job.partPath, { force: true }).catch(() => {});
@@ -348,13 +400,18 @@ class DownloadManager {
         job.error = null;
       }
     } catch (error) {
-      if (job.status !== 'paused' && job.status !== 'cancelled') {
+      if (job.stopReason !== 'paused' && job.stopReason !== 'cancelled' && job.status !== 'cancelled') {
         job.status = 'error';
         job.error = error?.message || 'İndirme başarısız.';
       }
     } finally {
-      if (job.status === 'cancelled') await fs.rm(job.partPath, { force: true }).catch(() => {});
+      const cancelled = job.stopReason === 'cancelled' || job.status === 'cancelled';
+      const shouldResume = job.stopReason === 'paused' && job.resumeRequested;
+      if (cancelled) await fs.rm(job.partPath, { force: true }).catch(() => {});
+      if (shouldResume && !cancelled) job.status = 'queued';
       job.abortController = null;
+      job.stopReason = null;
+      job.resumeRequested = false;
       if (this.activeId === job.id) this.activeId = null;
       this.emitChange();
       setImmediate(() => this.pump());
@@ -425,6 +482,24 @@ class DownloadManager {
     return response;
   }
 
+  async applyResponseFilename(job, response) {
+    if (!job.autoFileName) return;
+    const suggested = extractContentDispositionFilename(response.headers.get('content-disposition'));
+    if (!suggested || suggested === job.fileName) return;
+    const nextPath = await this.reserveFilePath(job.directory, suggested);
+    const nextPartPath = nextPath + '.part';
+    try {
+      await fs.rename(job.partPath, nextPartPath);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    job.filePath = nextPath;
+    job.partPath = nextPartPath;
+    job.fileName = path.basename(nextPath);
+    job.autoFileName = false;
+    this.emitChange();
+  }
+
   async download(job) {
     let offset = 0;
     try {
@@ -436,11 +511,13 @@ class DownloadManager {
     job.bytesDownloaded = offset;
 
     let response = await this.requestWithSafeRedirects(job, job.abortController.signal, offset);
+    await this.applyResponseFilename(job, response);
     if (offset > 0 && response.status === 200) {
       await response.body?.cancel().catch(() => {});
       offset = 0;
       job.bytesDownloaded = 0;
       response = await this.requestWithSafeRedirects(job, job.abortController.signal, 0);
+      await this.applyResponseFilename(job, response);
     }
 
     if (response.status !== 200 && response.status !== 206) {
@@ -521,6 +598,8 @@ class DownloadManager {
 DownloadManager.validateHttpsUrl = validateHttpsUrl;
 DownloadManager.safeFileName = safeFileName;
 DownloadManager.validSha256 = validSha256;
+DownloadManager.makeDownloadFileName = makeDownloadFileName;
+DownloadManager.extractContentDispositionFilename = extractContentDispositionFilename;
 DownloadManager.googleDriveDownloadUrl = googleDriveDownloadUrl;
 DownloadManager.extractMediaFireDownloadUrl = extractMediaFireDownloadUrl;
 DownloadManager.extractGoogleDriveConfirmation = extractGoogleDriveConfirmation;

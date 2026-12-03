@@ -95,7 +95,13 @@ async function chooseExecutable(gameId, defaultPath) {
   if (!stat.isFile()) throw new Error('Seçilen dosya geçerli değil.');
 
   const installed = await readJson(installedGamesPath, {});
-  installed[String(gameId)] = selected;
+  const previous = installed[String(gameId)];
+  installed[String(gameId)] = {
+    executable: selected,
+    directory: defaultPath ? path.resolve(defaultPath) : (typeof previous === 'object' ? previous.directory || null : null),
+    markerId: typeof previous === 'object' ? previous.markerId || null : null,
+    installedAt: typeof previous === 'object' ? previous.installedAt || new Date().toISOString() : new Date().toISOString()
+  };
   await writeJson(installedGamesPath, installed);
   return selected;
 }
@@ -137,12 +143,29 @@ async function installDownload(downloadId) {
   });
   if (folderResult.canceled || !folderResult.filePaths[0]) return { type: 'cancelled' };
 
-  const destination = path.resolve(folderResult.filePaths[0]);
-  await fs.mkdir(destination, { recursive: true });
-  await extractZip(job.filePath, { dir: destination });
+  const parentDirectory = path.resolve(folderResult.filePaths[0]);
+  const folderStem = path.parse(job.fileName).name.replace(/[<>:"/\\|?*]/g, ' ').trim() || 'Game';
+  const destination = path.join(parentDirectory, folderStem + ' (GameZone)');
+  if (!destination.startsWith(parentDirectory + path.sep)) throw new Error('Geçersiz oyun kurulum klasörü.');
+  await fs.mkdir(destination, { recursive: false });
+  const markerId = require('node:crypto').randomUUID();
+  await writeJson(path.join(destination, '.gamezone-install.json'), {
+    markerId, gameId: job.gameId, fileName: job.fileName, installedAt: new Date().toISOString()
+  });
+  try {
+    await extractZip(job.filePath, { dir: destination });
+  } catch (error) {
+    await fs.rm(destination, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
 
   let executable = null;
   if (job.gameId) {
+    const installed = await readJson(installedGamesPath, {});
+    installed[String(job.gameId)] = {
+      executable: null, directory: destination, markerId, installedAt: new Date().toISOString()
+    };
+    await writeJson(installedGamesPath, installed);
     executable = await chooseExecutable(job.gameId, destination);
   }
   return {
@@ -155,9 +178,50 @@ async function installDownload(downloadId) {
   };
 }
 
+async function uninstallGame(gameId) {
+  const installed = await readJson(installedGamesPath, {});
+  const entry = installed[String(gameId)];
+  if (!entry) throw new Error('Bu oyun kurulu görünmüyor.');
+  const record = typeof entry === 'string' ? { executable: entry } : entry;
+  const directory = record.directory ? path.resolve(record.directory) : null;
+  let detail = 'Eski kurulumlarda dosyalar korunacak; yalnızca GameZone başlatma kaydı kaldırılacak.';
+
+  if (directory && record.markerId) {
+    const marker = await readJson(path.join(directory, '.gamezone-install.json'), null);
+    if (!marker || marker.markerId !== record.markerId || String(marker.gameId) !== String(gameId)) {
+      throw new Error('Kurulum klasörü doğrulanamadı; dosyaların silinmesini önlemek için kaldırma engellendi.');
+    }
+    const protectedPaths = [app.getPath('home'), app.getPath('downloads'), app.getPath('userData'), app.getAppPath()]
+      .filter(Boolean).map(value => path.resolve(value));
+    const isWithin = (parent, child) => {
+      const relative = path.relative(parent, child);
+      return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+    };
+    if (directory === path.parse(directory).root ||
+        protectedPaths.some(value => directory === value || isWithin(directory, value))) {
+      throw new Error('Güvenlik nedeniyle bu kurulum klasörü otomatik silinemez.');
+    }
+    const info = await fs.lstat(directory).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+    if (info?.isSymbolicLink() || (info && !info.isDirectory())) throw new Error('Kurulum klasörü güvenli değil.');
+    detail = 'GameZone tarafından oluşturulan kurulum klasörü ve içindeki dosyalar kalıcı olarak silinecek:\n' + directory;
+  }
+
+  const confirmation = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Oyunu kaldır',
+    message: 'Bu oyunu kurulu oyunlarından kaldırmak istiyor musun?',
+    detail, buttons: ['Oyunu kaldır', 'İptal'], defaultId: 1, cancelId: 1, noLink: true
+  });
+  if (confirmation.response !== 0) return false;
+  if (directory && record.markerId) await fs.rm(directory, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+  delete installed[String(gameId)];
+  await writeJson(installedGamesPath, installed);
+  return true;
+}
+
 async function launchGame(gameId) {
   const installed = await readJson(installedGamesPath, {});
-  const executable = installed[String(gameId)];
+  const entry = installed[String(gameId)];
+  const executable = typeof entry === 'string' ? entry : entry?.executable;
   if (!executable) throw new Error('Bu oyun için başlatma dosyası seçilmemiş.');
 
   const resolved = path.resolve(executable);
@@ -305,6 +369,7 @@ function registerIpc() {
   });
   ipcMain.handle('games:get-installed', async () => readJson(installedGamesPath, {}));
   ipcMain.handle('games:launch', async (_event, gameId) => launchGame(gameId));
+  ipcMain.handle('games:uninstall', async (_event, gameId) => uninstallGame(gameId));
 }
 
 app.whenReady().then(async () => {

@@ -61,6 +61,17 @@ test('empty, dot and Windows device file names are made safe', () => {
   assert.equal(DownloadManager.safeFileName('nul.txt'), '_nul.txt');
 });
 
+test('missing file names get an extension from the selected package type', () => {
+  assert.equal(DownloadManager.makeDownloadFileName('Super Game', '', 'zip'), 'Super-Game.zip');
+  assert.equal(DownloadManager.makeDownloadFileName('Super Game', '', 'installer'), 'Super-Game.exe');
+  assert.equal(DownloadManager.makeDownloadFileName('Super Game', 'setup', 'installer'), 'setup.exe');
+});
+
+test('Content-Disposition filename extraction supports UTF-8 names', () => {
+  assert.equal(DownloadManager.extractContentDispositionFilename("attachment; filename*=UTF-8''Y%C3%BCkleyici.zip"), 'Yükleyici.zip');
+  assert.equal(DownloadManager.extractContentDispositionFilename('attachment; filename="view"'), '');
+});
+
 test('SHA-256 validation accepts empty optional hashes and 64 hex characters', () => {
   assert.equal(DownloadManager.validSha256(''), true);
   assert.equal(DownloadManager.validSha256('a'.repeat(64)), true);
@@ -108,6 +119,68 @@ test('download resumes an existing partial file using HTTP Range', async t => {
   assert.deepEqual(await fs.readFile(job.filePath), full);
   assert.equal(job.bytesDownloaded, 8);
   assert.equal(job.totalBytes, 8);
+});
+
+test('download adopts the actual response filename when no custom name is supplied', async t => {
+  const payload = Buffer.from('download-name-payload');
+  const { root, manager } = await createManager(async () => new Response(payload, {
+    status: 200, headers: { 'content-length': String(payload.length), 'content-disposition': 'attachment; filename="Original-Game.zip"' }
+  }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const job = makeJob(root, {
+    autoFileName: true, fileName: 'Game-Test.zip',
+    filePath: path.join(root, 'Game-Test.zip'), partPath: path.join(root, 'Game-Test.zip.part')
+  });
+  await manager.download(job);
+  assert.equal(job.fileName, 'Original-Game.zip');
+  assert.deepEqual(await fs.readFile(path.join(root, 'Original-Game.zip')), payload);
+});
+
+test('fast resume after pause waits for the aborted request to settle', async t => {
+  let calls = 0;
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const { root, manager } = await createManager((_url, options) => {
+    calls += 1;
+    if (calls === 1) return new Promise((_resolve, reject) => {
+      started();
+      options.signal.addEventListener('abort', () => {
+        const error = new Error('The operation was aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    });
+    return Promise.resolve(new Response(Buffer.from('resumed'), { status: 200, headers: { 'content-length': '7' } }));
+  });
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const added = await manager.add({ gameId:'test-game', title:'Resume Race', url:'https://downloads.example/resume.zip', fileName:'resume.zip', packageType:'zip' });
+  await startedPromise;
+  await manager.pause(added.id);
+  await manager.resume(added.id);
+  for (let i=0; i<100 && manager.get(added.id)?.status!=='completed'; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(manager.get(added.id)?.status, 'completed');
+  assert.equal(calls, 2);
+  assert.deepEqual(await fs.readFile(path.join(root,'resume.zip')), Buffer.from('resumed'));
+});
+
+test('cancel aborts the active request and removes its partial file', async t => {
+  let started;
+  const startedPromise = new Promise(resolve => { started = resolve; });
+  const { root, manager } = await createManager((_url, options) => new Promise((_resolve, reject) => {
+    started();
+    options.signal.addEventListener('abort', () => {
+      const error = new Error('The operation was aborted');
+      error.name = 'AbortError';
+      reject(error);
+    }, { once: true });
+  }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const added = await manager.add({ gameId:'test-game', title:'Cancel Test', url:'https://downloads.example/cancel.zip', fileName:'cancel.zip', packageType:'zip' });
+  await startedPromise;
+  await manager.cancel(added.id);
+  for (let i=0; i<100 && manager.activeId; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(manager.get(added.id)?.status, 'cancelled');
+  await assert.rejects(fs.access(path.join(root,'cancel.zip.part')), { code:'ENOENT' });
 });
 
 test('a checksum mismatch deletes the untrusted partial download', async t => {
