@@ -5,6 +5,8 @@ const filtersElement = document.getElementById('filters');
 const searchInput = document.getElementById('search');
 const downloadsPanel = document.getElementById('downloads-panel');
 const adminPanel = document.getElementById('admin-panel');
+const settingsPanel = document.getElementById('settings-panel');
+const supportPanel = document.getElementById('support-panel');
 const banner = document.getElementById('update-banner');
 const modal = document.getElementById('modal');
 const modalContent = document.getElementById('modal-content');
@@ -13,6 +15,9 @@ const toast = document.getElementById('toast');
 let games = [];
 let downloads = [];
 let installedGames = {};
+let playtimeByGame = {};
+let launcherSettings = { maxConcurrentDownloads: 3, backgroundLowPower: true };
+let activeTheme = 'standard';
 let appState = {
   version: '0.5.0',
   local: {
@@ -119,18 +124,23 @@ function updateIdentity() {
     profile.kind === 'founder' ? 'K' : profile.kind === 'member' ? 'G' : 'M';
   document.getElementById('founder-button').textContent = founder.authenticated
     ? 'Kurucu oturumu açık' : 'Kurucu girişi';
+  const connected = Boolean(appState.cloud?.connected);
   const backend = document.getElementById('backend-indicator');
+  const status = document.getElementById('service-status');
+  const statusLabel = document.getElementById('service-status-label');
   if (backend) {
-    const connected = Boolean(appState.cloud?.connected);
     backend.title = connected ? 'GameZone bulut bağlantısı etkin' : 'Bulut bağlantısı yok; yerel katalog kullanılabilir';
     backend.classList.toggle('offline', !connected);
   }
+  if (status) status.classList.toggle('offline', !connected);
+  if (statusLabel) statusLabel.textContent = connected ? 'Bulut bağlantısı etkin' : 'Yerel mod';
   document.getElementById('admin-nav').classList.toggle('hidden', !founder.authenticated);
 }
 
 async function refreshAppState() {
   appState = await window.gamezone.getAppState();
   updateIdentity();
+  applyStoredTheme();
   document.getElementById('version-label').textContent = 'Sürüm ' + appState.version;
   const folder = String(appState.downloadFolder || '').split(/[\\/]/).filter(Boolean).pop() || 'İndirilenler';
   document.getElementById('folder-label').textContent =
@@ -144,7 +154,18 @@ async function refreshInstalledGames() {
 async function loadGames() {
   const result = await window.gamezone.getGames();
   games = (result.games || []).map(normalizeGame).filter(game => game.id);
+  if (result.source !== 'cloud' && result.cloudError) {
+    showToast('Bulut kataloğu açılamadı; yerel katalog gösteriliyor: ' + result.cloudError, true);
+  }
   render();
+}
+
+async function refreshLauncherSettings() {
+  launcherSettings = await window.gamezone.getSettings();
+}
+
+async function refreshPlaytime() {
+  playtimeByGame = await window.gamezone.getPlaytime() || {};
 }
 
 async function refreshDownloads() {
@@ -182,7 +203,9 @@ function setView(view) {
     library: ['Oyun Kütüphanesi', 'Oyunlarını ara, indir ve tek yerden başlat.', 'KÜTÜPHANE', 'Tüm oyunlar'],
     downloads: ['İndirme Merkezi', 'İndirme işlemlerini ve ilerlemeyi buradan takip et.', 'İNDİRME MERKEZİ', 'İndirme kuyruğu'],
     favorites: ['Favorilerin', 'Kaydettiğin oyunlar burada.', 'KİŞİSEL LİSTE', 'Favori oyunların'],
-    admin: ['Kurucu Paneli', 'Oyun kataloğunu ve sürüm yamalarını düzenle.', 'KURUCU ARAÇLARI', 'Oyun yönetimi']
+    admin: ['Kurucu Paneli', 'Oyun kataloğunu ve sürüm yamalarını düzenle.', 'KURUCU ARAÇLARI', 'Oyun yönetimi'],
+    settings: ['Ayarlar', 'Görünüm, indirme ve arka plan davranışını yönet.', 'KİŞİSELLEŞTİRME', 'Launcher ayarları'],
+    support: ['Destek', 'GameZone topluluğuna katıl ve resmi hesapları takip et.', 'GAMEZONE DESTEK', 'Bize ulaş']
   }[view];
 
   document.getElementById('page-title').textContent = config[0];
@@ -190,9 +213,11 @@ function setView(view) {
   document.getElementById('section-eyebrow').textContent = config[2];
   document.getElementById('section-title').textContent = config[3];
   document.getElementById('hero').classList.toggle('hidden', view !== 'home');
-  grid.classList.toggle('hidden', view === 'downloads' || view === 'admin');
+  grid.classList.toggle('hidden', ['downloads', 'admin', 'settings', 'support'].includes(view));
   downloadsPanel.classList.toggle('hidden', view !== 'downloads');
   adminPanel.classList.toggle('hidden', view !== 'admin');
+  settingsPanel.classList.toggle('hidden', view !== 'settings');
+  supportPanel.classList.toggle('hidden', view !== 'support');
   render();
 }
 
@@ -204,7 +229,7 @@ function renderFilters() {
     '" data-category="' + safeText(category) + '">' + safeText(category) + '</button>'
   ).join('');
   filtersElement.classList.toggle('hidden',
-    activeView === 'downloads' || activeView === 'admin' || categories.length <= 1
+    ['downloads', 'admin', 'settings', 'support'].includes(activeView) || categories.length <= 1
   );
 }
 
@@ -266,6 +291,7 @@ function gameCard(game) {
     '<span class="game-version">v' + safeText(game.version) + '</span></div>' +
     '<div class="game-tags">' + tags + '</div><p>' + safeText(game.description) + '</p>' +
     '<div class="game-meta"><span>' + safeText(game.size) + '</span><b>' + (isInstalled ? 'Kurulu' : 'Hazır') + '</b></div>' +
+    '<div class="game-playtime"><span>Toplam oynama</span><b>' + safeText(formatPlaytime(playtimeByGame[game.id]?.totalMs || 0)) + '</b></div>' +
     '<div class="game-actions">' + download + launch + uninstall +
     '<button type="button" class="button-detail" data-action="details" data-id="' +
     safeText(game.id) + '">Detaylar</button></div></div></article>';
@@ -275,6 +301,14 @@ function render() {
   renderDownloadCount();
   renderFilters();
 
+  if (activeView === 'settings') {
+    renderSettings();
+    return;
+  }
+  if (activeView === 'support') {
+    renderSupport();
+    return;
+  }
   if (activeView === 'downloads') {
     renderDownloads();
     return;
@@ -365,7 +399,8 @@ async function openDetails(game) {
       '<p class="modal-description">' + safeText(game.description) + '</p>' +
       '<div class="detail-grid"><div><small>SÜRÜM</small><b>' + safeText(game.version) + '</b></div>' +
       '<div><small>DOSYA BOYUTU</small><b>' + safeText(game.size) + '</b></div>' +
-      '<div><small>DURUM</small><b>' + (installed ? 'Kurulu' : 'Kurulu değil') + '</b></div></div>' +
+      '<div><small>DURUM</small><b>' + (installed ? 'Kurulu' : 'Kurulu değil') + '</b></div>' +
+      '<div><small>TOPLAM OYNAMA</small><b>' + safeText(formatPlaytime(playtimeByGame[game.id]?.totalMs || 0)) + '</b></div></div>' +
       '<div class="modal-actions">' +
         (game.downloadUrl ? '<button type="button" class="primary" data-action="download" data-id="' +
           safeText(game.id) + '">İndir</button>' : '') +
@@ -453,6 +488,125 @@ function renderDownloads() {
         '</div></div></article>';
     }).join('');
   document.getElementById('results-count').textContent = downloads.length + ' indirme';
+}
+
+function formatPlaytime(milliseconds) {
+  const totalMinutes = Math.floor(Math.max(0, Number(milliseconds) || 0) / 60000);
+  const days = Math.floor(totalMinutes / 1440);
+  const hours = Math.floor((totalMinutes % 1440) / 60);
+  const minutes = totalMinutes % 60;
+  if (days) return days + ' gün ' + hours + ' sa';
+  if (hours) return hours + ' sa ' + minutes + ' dk';
+  return minutes + ' dk';
+}
+
+function hasMemberThemeAccess() {
+  const kind = profileState().kind;
+  return kind === 'member' || kind === 'founder';
+}
+
+function themeStorageKey() {
+  const profile = profileState();
+  const identity = profile.id || profile.email;
+  return identity ? 'gamezone:theme:' + String(identity).toLowerCase() : '';
+}
+
+function applyTheme(theme) {
+  const selected = ['standard', 'winter', 'summer'].includes(theme) ? theme : 'standard';
+  activeTheme = selected;
+  document.body.dataset.season = selected;
+  document.querySelectorAll('[data-theme-choice]').forEach(button => {
+    const active = button.dataset.themeChoice === selected;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+}
+
+function applyStoredTheme() {
+  let selected = 'standard';
+  const key = themeStorageKey();
+  if (hasMemberThemeAccess() && key) {
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === 'winter' || saved === 'summer' || saved === 'standard') selected = saved;
+    } catch {}
+  }
+  applyTheme(selected);
+}
+
+function chooseTheme(theme) {
+  if (!['standard', 'winter', 'summer'].includes(theme)) return;
+  if (theme !== 'standard' && !hasMemberThemeAccess()) {
+    showToast('Kış ve yaz temaları yalnızca GameZone üyelerine açıktır.');
+    openProfileModal();
+    return;
+  }
+  applyTheme(theme);
+  const key = themeStorageKey();
+  if (key) {
+    try { localStorage.setItem(key, theme); } catch {}
+  }
+  renderSettings();
+  showToast(theme === 'standard' ? 'Standart tema etkin.' : theme === 'winter' ? 'Kış teması etkin.' : 'Yaz teması etkin.');
+}
+
+function renderSettings() {
+  const member = hasMemberThemeAccess();
+  const themeCard = (theme, title, description, icon) =>
+    '<button type="button" class="theme-card' + (activeTheme === theme ? ' active' : '') +
+    '" data-action="set-theme" data-theme="' + theme + '" aria-pressed="' + (activeTheme === theme) + '">' +
+    '<span class="theme-card-icon">' + icon + '</span><span class="theme-card-copy"><b>' + title +
+    '</b><small>' + description + '</small></span>' +
+    (activeTheme === theme ? '<span class="theme-card-check">✓</span>' : '') +
+    ((theme !== 'standard' && !member) ? '<span class="theme-lock">Üye özel</span>' : '') + '</button>';
+
+  settingsPanel.innerHTML =
+    '<div class="settings-layout">' +
+      '<section class="setting-card"><span class="eyebrow">GÖRÜNÜM</span><h3>Arayüz teması</h3>' +
+        '<p>Standart tema herkes için varsayılandır. Kış ve yaz temaları üye hesabıyla açılır ve hesap bazında saklanır.</p>' +
+        '<div class="theme-grid">' +
+          themeCard('standard', 'Standart 2026', 'Dengeli, modern koyu arayüz', '◈') +
+          themeCard('winter', 'Kış', 'Soğuk mavi ve karlı tonlar', '❄') +
+          themeCard('summer', 'Yaz', 'Yumuşak, açık ve ferah tonlar', '☀') +
+        '</div>' +
+        (!member ? '<div class="settings-hint">Kış ve yaz temalarını açmak için <button type="button" class="inline-link" data-action="open-account">üye girişi yap</button>.</div>' : '') +
+      '</section>' +
+      '<section class="setting-card"><span class="eyebrow">İNDİRMELER</span><h3>İndirme performansı</h3>' +
+        '<p>Launcher kendi başına hız sınırı koymaz. Aynı anda birden fazla oyunu indirmek için kuyruk kapasitesini ayarlayabilirsin.</p>' +
+        '<label class="setting-field">Eşzamanlı indirme' +
+          '<select id="max-concurrent-downloads">' +
+            [1,2,3,4,5,6].map(value => '<option value="' + value + '"' +
+              (Number(launcherSettings.maxConcurrentDownloads) === value ? ' selected' : '') + '>' + value + ' görev</option>').join('') +
+          '</select></label>' +
+        '<div class="setting-fact"><b>Hız limiti</b><span>Sınırsız · Launcher tarafında hız kısıtlaması yok</span></div>' +
+        '<div class="setting-fact"><b>Dayanıklılık</b><span>Kısmi dosya ve devam ettirme desteği</span></div>' +
+      '</section>' +
+      '<section class="setting-card"><span class="eyebrow">SİSTEM</span><h3>Arka plan davranışı</h3>' +
+        '<p>İndirme motoru ana süreçte çalışır; pencere arka plana geçtiğinde indirme durdurulmaz.</p>' +
+        '<label class="setting-toggle"><input id="background-low-power" type="checkbox"' +
+          (launcherSettings.backgroundLowPower ? ' checked' : '') + '><span><b>Arka planda kaynak tasarrufu</b><small>Pencere odakta değilken arayüz çizim ve zamanlayıcılarını sınırla. İndirme süreci devam eder.</small></span></label>' +
+        '<button type="button" class="primary settings-save" data-action="save-settings">Ayarları kaydet</button>' +
+      '</section>' +
+      '<section class="setting-card"><span class="eyebrow">OYUN İSTATİSTİKLERİ</span><h3>Oynama süresi</h3>' +
+        '<p>Oyun başlatıldığında süreç kimliği izlenir. Oyun kapanınca süre yerel olarak kaydedilir.</p>' +
+        '<div class="setting-fact"><b>Gizlilik</b><span>Oynama süreleri bu bilgisayarda tutulur; Supabase hesabına gönderilmez.</span></div>' +
+      '</section>' +
+    '</div>';
+}
+
+function renderSupport() {
+  supportPanel.innerHTML =
+    '<div class="support-grid">' +
+      '<article class="support-card discord-support"><div class="support-symbol">D</div><span class="eyebrow">TOPLULUK</span>' +
+        '<h3>GameZone Discord</h3><p>Duyurular, topluluk sohbeti ve oyunlarla ilgili yardım için Discord sunucumuza katıl.</p>' +
+        '<button type="button" class="primary" data-action="support-link" data-url="https://discord.com/invite/H7AUZcZZUS">Discord sunucusuna katıl ↗</button>' +
+      '</article>' +
+      '<article class="support-card instagram-support"><div class="support-symbol">◎</div><span class="eyebrow">RESMİ HESAP</span>' +
+        '<h3>GameZone Instagram</h3><p>Güncellemeler, paylaşımlar ve GameZone duyuruları için resmi hesabımızı takip et.</p>' +
+        '<button type="button" class="button-detail" data-action="support-link" data-url="https://www.instagram.com/gamezone.resmi/">Instagram hesabını aç ↗</button>' +
+      '</article>' +
+    '</div>' +
+    '<div class="support-footer"><b>GameZone Ailesi</b><span>Güvenli indirme bağlantıları ve hesap bilgilerini kimseyle paylaşma.</span></div>';
 }
 
 function renderAdmin() {
@@ -727,6 +881,26 @@ async function performAction(button) {
   const id = button.dataset.id;
 
   if (action === 'close-modal') return closeModal();
+  if (action === 'set-theme') {
+    chooseTheme(button.dataset.theme);
+    return;
+  }
+  if (action === 'open-account') {
+    openProfileModal();
+    return;
+  }
+  if (action === 'support-link') {
+    await window.gamezone.openExternal(button.dataset.url);
+    return;
+  }
+  if (action === 'save-settings') {
+    const maxConcurrentDownloads = Number(document.getElementById('max-concurrent-downloads')?.value);
+    const backgroundLowPower = Boolean(document.getElementById('background-low-power')?.checked);
+    launcherSettings = await window.gamezone.saveSettings({ maxConcurrentDownloads, backgroundLowPower });
+    renderSettings();
+    showToast('Launcher ayarları kaydedildi.');
+    return;
+  }
   if (action === 'save-game') {
     const form = document.getElementById('game-form');
     if (form) await handleAdminForm(form);
@@ -895,25 +1069,20 @@ document.addEventListener('submit', async event => {
   }
 });
 
-function setSeasonTheme(season, persist = true) {
-  const selected = season === 'summer' ? 'summer' : 'winter';
-  document.body.dataset.season = selected;
-  document.querySelectorAll('[data-season-choice]').forEach(button => {
-    const active = button.dataset.seasonChoice === selected;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', String(active));
-  });
+
+function setThemeForAccount(theme, persist = true) {
+  const selected = ['standard', 'winter', 'summer'].includes(theme) ? theme : 'standard';
+  if (selected !== 'standard' && !hasMemberThemeAccess()) return applyTheme('standard');
+  applyTheme(selected);
   if (persist) {
-    try { localStorage.setItem('gamezone:season', selected); } catch {}
-}
+    const key = themeStorageKey();
+    if (key) {
+      try { localStorage.setItem(key, selected); } catch {}
+    }
+  }
 }
 
-document.querySelectorAll('[data-season-choice]').forEach(button => {
-  button.addEventListener('click', () => setSeasonTheme(button.dataset.seasonChoice));
-});
-let savedSeason = 'winter';
-try { savedSeason = localStorage.getItem('gamezone:season') || 'winter'; } catch {}
-setSeasonTheme(savedSeason, false);
+applyStoredTheme();
 
 searchInput.addEventListener('input', render);
 document.getElementById('browse-games').addEventListener('click', () => setView('library'));
@@ -978,6 +1147,10 @@ window.gamezone.onDownloadsChanged(next => {
   renderDownloadCount();
   if (activeView === 'downloads') renderDownloads();
 });
+window.gamezone.onPlaytimeChanged(next => {
+  playtimeByGame = next && typeof next === 'object' ? next : {};
+  if (['home', 'library', 'favorites'].includes(activeView)) render();
+});
 window.gamezone.onNotice(notice => showToast(
   notice.message || 'Uygulama bildirimi',
   notice.type === 'error'
@@ -994,6 +1167,8 @@ document.addEventListener('keydown', event => {
 async function initialize() {
   try {
     await refreshAppState();
+    await refreshLauncherSettings();
+    await refreshPlaytime();
     await loadFavorites();
     await refreshInstalledGames();
     await refreshDownloads();

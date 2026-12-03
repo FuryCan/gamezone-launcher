@@ -196,6 +196,67 @@ test('a checksum mismatch deletes the untrusted partial download', async t => {
   await assert.rejects(fs.access(job.partPath), { code: 'ENOENT' });
 });
 
+test('download queue can run multiple independent downloads in parallel', async t => {
+  let started = 0;
+  const releases = [];
+  let notifyStarted;
+  const twoStarted = new Promise(resolve => { notifyStarted = resolve; });
+  const { root, manager } = await createManager((_url, options) => {
+    started += 1;
+    if (started >= 2) notifyStarted();
+    return new Promise((resolve, reject) => {
+      const finish = () => resolve(new Response(Buffer.from('parallel-file'), {
+        status: 200, headers: { 'content-length': '13' }
+      }));
+      releases.push(finish);
+      options.signal.addEventListener('abort', () => {
+        const error = new Error('The operation was aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    });
+  });
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  manager.setMaxConcurrentDownloads(2);
+  const first = await manager.add({
+    gameId: 'parallel-1', title: 'Parallel One',
+    url: 'https://downloads.example/parallel-1.zip', fileName: 'parallel-1.zip', packageType: 'zip'
+  });
+  const second = await manager.add({
+    gameId: 'parallel-2', title: 'Parallel Two',
+    url: 'https://downloads.example/parallel-2.zip', fileName: 'parallel-2.zip', packageType: 'zip'
+  });
+  const third = await manager.add({
+    gameId: 'parallel-3', title: 'Parallel Three',
+    url: 'https://downloads.example/parallel-3.zip', fileName: 'parallel-3.zip', packageType: 'zip'
+  });
+
+  await Promise.race([
+    twoStarted,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('Parallel downloads did not start')), 1500))
+  ]);
+  assert.equal(started, 2);
+  assert.equal(manager.get(first.id).status, 'downloading');
+  assert.equal(manager.get(second.id).status, 'downloading');
+  assert.equal(manager.get(third.id).status, 'queued');
+
+  while (releases.length) releases.shift()();
+  for (let i = 0; i < 150 && manager.list().some(job => job.status !== 'completed'); i += 1) {
+    while (releases.length) releases.shift()();
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(started, 3);
+  assert.ok(manager.list().every(job => job.status === 'completed'));
+  assert.equal(manager.maxConcurrentDownloads, 2);
+});
+
+test('parallel download limit rejects invalid values', async t => {
+  const { root, manager } = await createManager(async () => new Response(Buffer.alloc(0)));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  assert.throws(() => manager.setMaxConcurrentDownloads(0), /1 ile 6/);
+  assert.throws(() => manager.setMaxConcurrentDownloads(7), /1 ile 6/);
+});
+
 test('file reservations avoid overwriting an existing or queued game file', async t => {
   const { root, manager } = await createManager(async () => new Response(Buffer.alloc(0)));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

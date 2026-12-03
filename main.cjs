@@ -3,7 +3,9 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 const { autoUpdater } = require('electron-updater');
 const extractZip = require('extract-zip');
 const DownloadManager = require('./download-manager.cjs');
@@ -16,6 +18,12 @@ let localStore;
 let cloudStore;
 let installedGamesPath;
 let downloadFolderSettingsPath;
+let settingsPath;
+let playtimePath;
+let settings = { maxConcurrentDownloads: 3, backgroundLowPower: true };
+let playtimeData = { games: {} };
+const playtimeChildren = new Map();
+let playtimeTimer = null;
 
 async function readJson(filePath, fallback) {
   try {
@@ -68,6 +76,15 @@ function createWindow() {
   });
 
   win.loadFile('index.html');
+  win.webContents.setBackgroundThrottling(false);
+  const refreshBackgroundPolicy = () => updateBackgroundThrottle();
+  win.on('blur', refreshBackgroundPolicy);
+  win.on('focus', refreshBackgroundPolicy);
+  win.on('minimize', refreshBackgroundPolicy);
+  win.on('restore', refreshBackgroundPolicy);
+  win.webContents.on('will-navigate', event => event.preventDefault());
+  win.webContents.on('will-attach-webview', event => event.preventDefault());
+  updateBackgroundThrottle();
   win.webContents.setWindowOpenHandler(({ url }) => {
     openSafeExternal(url).catch(error => sendToWindow('app:notice', {
       type: 'error',
@@ -218,6 +235,146 @@ async function uninstallGame(gameId) {
   return true;
 }
 
+function updateBackgroundThrottle() {
+  if (!win || win.isDestroyed() || !win.webContents) return;
+  const isBackground = win.isMinimized() || !win.isFocused();
+  win.webContents.setBackgroundThrottling(Boolean(settings.backgroundLowPower && isBackground));
+}
+
+async async function saveSettings(input) {
+  const maxConcurrentDownloads = Number(input?.maxConcurrentDownloads);
+  if (!Number.isInteger(maxConcurrentDownloads) || maxConcurrentDownloads < 1 || maxConcurrentDownloads > 6) {
+    throw new Error('Eşzamanlı indirme sayısı 1 ile 6 arasında olmalı.');
+  }
+  settings = {
+    maxConcurrentDownloads,
+    backgroundLowPower: input?.backgroundLowPower !== false
+  };
+  if (downloadManager) downloadManager.setMaxConcurrentDownloads(settings.maxConcurrentDownloads);
+  await writeJson(settingsPath, settings);
+  updateBackgroundThrottle();
+  return { ...settings };
+}
+
+function playtimeSnapshot() {
+  const now = Date.now();
+  const result = {};
+  for (const [gameId, record] of Object.entries(playtimeData.games || {})) {
+    const activeMs = record.active
+      ? Math.max(0, now - Number(record.active.lastSeenAt || now))
+      : 0;
+    result[gameId] = {
+      totalMs: Math.max(0, Number(record.totalMs) || 0) + activeMs,
+      active: Boolean(record.active)
+    };
+  }
+  return result;
+}
+
+async function persistPlaytime() {
+  await writeJson(playtimePath, playtimeData);
+  sendToWindow('playtime:changed', playtimeSnapshot());
+}
+
+async function isTrackedProcessRunning(pid, executable) {
+  const numericPid = Number(pid);
+  if (!Number.isSafeInteger(numericPid) || numericPid <= 0) return false;
+  if (process.platform === 'win32') {
+    try {
+      const { stdout } = await execFileAsync('tasklist.exe', [
+        '/FI', 'PID eq ' + numericPid, '/FO', 'CSV', '/NH'
+      ], { windowsHide: true, timeout: 5000, maxBuffer: 1024 * 1024 });
+      const expected = path.basename(String(executable || '')).toLowerCase();
+      return String(stdout || '').split(/\r?\n/).some(line => {
+        const match = /^"([^"]+)","(\d+)"/.exec(line.trim());
+        return Boolean(match && Number(match[2]) === numericPid &&
+          (!expected || match[1].toLowerCase() === expected));
+      });
+    } catch {
+      return false;
+    }
+  }
+  try {
+    process.kill(numericPid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+async function restorePlaytimeSessions() {
+  playtimeData = await readJson(playtimePath, { games: {} });
+  if (!playtimeData || typeof playtimeData !== 'object' || !playtimeData.games || typeof playtimeData.games !== 'object') {
+    playtimeData = { games: {} };
+  }
+  let changed = false;
+  for (const record of Object.values(playtimeData.games)) {
+    if (!record || typeof record !== 'object') continue;
+    record.totalMs = Math.max(0, Number(record.totalMs) || 0);
+    if (!record.active) continue;
+    const alive = await isTrackedProcessRunning(record.active.pid, record.active.executable);
+    if (alive) {
+      const now = Date.now();
+      record.totalMs += Math.max(0, now - Number(record.active.lastSeenAt || now));
+      record.active.lastSeenAt = now;
+    } else {
+      record.active = null;
+    }
+    changed = true;
+  }
+  if (changed) await persistPlaytime();
+  playtimeTimer = setInterval(() => {
+    checkpointPlaytime().catch(error => console.error('Playtime checkpoint failed:', error));
+  }, 10000);
+  playtimeTimer.unref?.();
+}
+
+async function checkpointPlaytime() {
+  const now = Date.now();
+  let changed = false;
+  for (const [gameId, record] of Object.entries(playtimeData.games || {})) {
+    const active = record?.active;
+    if (!active) continue;
+    const child = playtimeChildren.get(gameId);
+    const alive = child
+      ? child.exitCode === null && child.signalCode === null
+      : await isTrackedProcessRunning(active.pid, active.executable);
+    const delta = Math.max(0, now - Number(active.lastSeenAt || now));
+    record.totalMs = Math.max(0, Number(record.totalMs) || 0) + delta;
+    if (alive) active.lastSeenAt = now;
+    else {
+      record.active = null;
+      playtimeChildren.delete(gameId);
+    }
+    changed = changed || delta > 0 || !alive;
+  }
+  if (changed) await persistPlaytime();
+}
+
+async function startPlaytimeSession(gameId, executable, child) {
+  if (!gameId || !child?.pid) return;
+  const record = playtimeData.games[gameId] || { totalMs: 0, active: null };
+  const now = Date.now();
+  record.active = { pid: child.pid, executable, startedAt: now, lastSeenAt: now };
+  playtimeData.games[gameId] = record;
+  playtimeChildren.set(gameId, child);
+  child.once('exit', () => {
+    finalizePlaytimeSession(gameId, child.pid).catch(error => console.error('Playtime finalization failed:', error));
+  });
+  await persistPlaytime();
+}
+
+async function finalizePlaytimeSession(gameId, pid) {
+  const record = playtimeData.games[gameId];
+  if (!record?.active || Number(record.active.pid) !== Number(pid)) return;
+  const now = Date.now();
+  record.totalMs = Math.max(0, Number(record.totalMs) || 0) +
+    Math.max(0, now - Number(record.active.lastSeenAt || now));
+  record.active = null;
+  playtimeChildren.delete(gameId);
+  await persistPlaytime();
+}
+
 async function launchGame(gameId) {
   const installed = await readJson(installedGamesPath, {});
   const entry = installed[String(gameId)];
@@ -231,24 +388,40 @@ async function launchGame(gameId) {
   const stat = await fs.stat(resolved);
   if (!stat.isFile()) throw new Error('Oyun dosyası bulunamadı. Kurulum klasörünü kontrol et.');
 
-  await new Promise((resolve, reject) => {
-    const child = spawn(resolved, [], {
-      cwd: path.dirname(resolved),
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false
-    });
-    child.once('error', reject);
-    child.once('spawn', () => {
-      child.unref();
-      resolve();
-    });
+  const child = spawn(resolved, [], {
+    cwd: path.dirname(resolved),
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true
   });
+  await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('spawn', resolve);
+  });
+  await startPlaytimeSession(String(gameId), resolved, child);
+  child.unref();
   return true;
 }
 
+function registerTrustedHandler(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    if (!win || win.isDestroyed() || event.sender !== win.webContents ||
+        event.senderFrame !== win.webContents.mainFrame) {
+      throw new Error('Güvenilmeyen renderer IPC isteği engellendi.');
+    }
+    let senderUrl;
+    try { senderUrl = new URL(event.senderFrame.url); } catch {
+      throw new Error('IPC kaynağı doğrulanamadı.');
+    }
+    if (senderUrl.protocol !== 'file:' || !senderUrl.pathname.toLowerCase().endsWith('/index.html')) {
+      throw new Error('IPC yalnızca GameZone ana arayüzünden çağrılabilir.');
+    }
+    return handler(event, ...args);
+  });
+}
+
 function registerIpc() {
-  ipcMain.handle('app:get-state', async () => {
+  registerTrustedHandler('app:get-state', async () => {
     const cloud = await cloudStore.appState();
     return {
       version: app.getVersion(),
@@ -269,27 +442,30 @@ function registerIpc() {
     };
   });
 
-  ipcMain.handle('app:open-external', async (_event, url) => {
+  registerTrustedHandler('app:open-external', async (_event, url) => {
     await openSafeExternal(url);
     return true;
   });
+  registerTrustedHandler('settings:get', async () => ({ ...settings }));
+  registerTrustedHandler('settings:save', async (_event, input) => saveSettings(input));
+  registerTrustedHandler('playtime:get', async () => playtimeSnapshot());
 
-  ipcMain.handle('update:check', async () => {
+  registerTrustedHandler('update:check', async () => {
     if (!app.isPackaged) return { state: 'dev' };
     await autoUpdater.checkForUpdates();
     return true;
   });
-  ipcMain.handle('update:download', async () => {
+  registerTrustedHandler('update:download', async () => {
     if (!app.isPackaged) throw new Error('Geliştirici modunda launcher güncellemesi kullanılamaz.');
     return autoUpdater.downloadUpdate();
   });
-  ipcMain.handle('update:install', async () => {
+  registerTrustedHandler('update:install', async () => {
     if (!app.isPackaged) throw new Error('Geliştirici modunda launcher güncellemesi kullanılamaz.');
     autoUpdater.quitAndInstall();
     return true;
   });
 
-  ipcMain.handle('catalog:get-games', async () => {
+  registerTrustedHandler('catalog:get-games', async () => {
     try {
       return { games: await cloudStore.listGames(), source: 'cloud' };
     } catch (error) {
@@ -297,32 +473,32 @@ function registerIpc() {
     }
   });
 
-  ipcMain.handle('profile:get', async () => {
+  registerTrustedHandler('profile:get', async () => {
     const identity = await cloudStore.getIdentity();
     return identity.authenticated ? identity.profile : { ...localStore.profile, kind: 'guest' };
   });
-  ipcMain.handle('profile:update', async (_event, input) => {
+  registerTrustedHandler('profile:update', async (_event, input) => {
     const identity = await cloudStore.getIdentity();
     return identity.authenticated
       ? cloudStore.updateProfile(input)
       : localStore.updateProfile({ ...input, kind: 'guest' });
   });
-  ipcMain.handle('favorites:get', async () => {
+  registerTrustedHandler('favorites:get', async () => {
     const identity = await cloudStore.getIdentity();
     return identity.authenticated ? cloudStore.getFavorites() : localStore.getFavorites();
   });
-  ipcMain.handle('favorites:save', async (_event, ids) => {
+  registerTrustedHandler('favorites:save', async (_event, ids) => {
     const identity = await cloudStore.getIdentity();
     return identity.authenticated ? cloudStore.saveFavorites(ids) : localStore.saveFavorites(ids);
   });
 
-  ipcMain.handle('member:register', async (_event, input) => cloudStore.registerMember(input));
-  ipcMain.handle('member:login', async (_event, input) => cloudStore.signIn(
+  registerTrustedHandler('member:register', async (_event, input) => cloudStore.registerMember(input));
+  registerTrustedHandler('member:login', async (_event, input) => cloudStore.signIn(
     String(input?.email || '').trim().toLowerCase(), String(input?.password || '')
   ));
-  ipcMain.handle('member:logout', async () => cloudStore.signOut());
+  registerTrustedHandler('member:logout', async () => cloudStore.signOut());
 
-  ipcMain.handle('founder:state', async () => {
+  registerTrustedHandler('founder:state', async () => {
     const cloud = await cloudStore.appState();
     return {
       configured: Boolean(cloud.founderUsername),
@@ -330,27 +506,27 @@ function registerIpc() {
       username: cloud.founderUsername
     };
   });
-  ipcMain.handle('founder:login', async (_event, input) => cloudStore.signInFounder(input));
-  ipcMain.handle('founder:logout', async () => cloudStore.signOut());
+  registerTrustedHandler('founder:login', async (_event, input) => cloudStore.signInFounder(input));
+  registerTrustedHandler('founder:logout', async () => cloudStore.signOut());
 
-  ipcMain.handle('admin:save-game', async (_event, input) => cloudStore.saveGame(input));
-  ipcMain.handle('admin:delete-game', async (_event, id) => cloudStore.deleteGame(id));
-  ipcMain.handle('admin:list-updates', async (_event, gameId) => cloudStore.listUpdates(gameId));
-  ipcMain.handle('admin:publish-update', async (_event, input) => cloudStore.publishUpdate(input));
+  registerTrustedHandler('admin:save-game', async (_event, input) => cloudStore.saveGame(input));
+  registerTrustedHandler('admin:delete-game', async (_event, id) => cloudStore.deleteGame(id));
+  registerTrustedHandler('admin:list-updates', async (_event, gameId) => cloudStore.listUpdates(gameId));
+  registerTrustedHandler('admin:publish-update', async (_event, input) => cloudStore.publishUpdate(input));
 
-  ipcMain.handle('downloads:list', async () => downloadManager.list());
-  ipcMain.handle('downloads:add', async (_event, input) => downloadManager.add(input));
-  ipcMain.handle('downloads:pause', async (_event, id) => downloadManager.pause(id));
-  ipcMain.handle('downloads:resume', async (_event, id) => downloadManager.resume(id));
-  ipcMain.handle('downloads:cancel', async (_event, id) => downloadManager.cancel(id));
-  ipcMain.handle('downloads:clear-finished', async () => downloadManager.clearFinished());
-  ipcMain.handle('downloads:open-folder', async (_event, id) => {
+  registerTrustedHandler('downloads:list', async () => downloadManager.list());
+  registerTrustedHandler('downloads:add', async (_event, input) => downloadManager.add(input));
+  registerTrustedHandler('downloads:pause', async (_event, id) => downloadManager.pause(id));
+  registerTrustedHandler('downloads:resume', async (_event, id) => downloadManager.resume(id));
+  registerTrustedHandler('downloads:cancel', async (_event, id) => downloadManager.cancel(id));
+  registerTrustedHandler('downloads:clear-finished', async () => downloadManager.clearFinished());
+  registerTrustedHandler('downloads:open-folder', async (_event, id) => {
     const job = await downloadManager.completedFile(id);
     await shell.showItemInFolder(job.filePath);
     return true;
   });
-  ipcMain.handle('downloads:install', async (_event, id) => installDownload(id));
-  ipcMain.handle('downloads:choose-folder', async () => {
+  registerTrustedHandler('downloads:install', async (_event, id) => installDownload(id));
+  registerTrustedHandler('downloads:choose-folder', async () => {
     const result = await dialog.showOpenDialog(win, {
       title: 'Oyun indirme klasörünü seç',
       defaultPath: downloadManager.defaultDirectory,
@@ -363,13 +539,13 @@ function registerIpc() {
     return downloadManager.defaultDirectory;
   });
 
-  ipcMain.handle('games:choose-executable', async (_event, gameId) => {
+  registerTrustedHandler('games:choose-executable', async (_event, gameId) => {
     const selected = await chooseExecutable(gameId);
     return selected;
   });
-  ipcMain.handle('games:get-installed', async () => readJson(installedGamesPath, {}));
-  ipcMain.handle('games:launch', async (_event, gameId) => launchGame(gameId));
-  ipcMain.handle('games:uninstall', async (_event, gameId) => uninstallGame(gameId));
+  registerTrustedHandler('games:get-installed', async () => readJson(installedGamesPath, {}));
+  registerTrustedHandler('games:launch', async (_event, gameId) => launchGame(gameId));
+  registerTrustedHandler('games:uninstall', async (_event, gameId) => uninstallGame(gameId));
 }
 
 app.whenReady().then(async () => {
@@ -377,6 +553,15 @@ app.whenReady().then(async () => {
   const dataDirectory = app.getPath('userData');
   installedGamesPath = path.join(dataDirectory, 'installed-games.json');
   downloadFolderSettingsPath = path.join(dataDirectory, 'download-folder.json');
+  settingsPath = path.join(dataDirectory, 'launcher-settings.json');
+  playtimePath = path.join(dataDirectory, 'game-playtime.json');
+  const loadedSettings = await readJson(settingsPath, {});
+  settings = {
+    maxConcurrentDownloads: Number.isInteger(Number(loadedSettings.maxConcurrentDownloads)) &&
+      Number(loadedSettings.maxConcurrentDownloads) >= 1 && Number(loadedSettings.maxConcurrentDownloads) <= 6
+        ? Number(loadedSettings.maxConcurrentDownloads) : 3,
+    backgroundLowPower: loadedSettings.backgroundLowPower !== false
+  };
 
   const folderSettings = await readJson(downloadFolderSettingsPath, {});
   const defaultDirectory = folderSettings.directory || path.join(app.getPath('downloads'), 'GameZone');
@@ -385,9 +570,11 @@ app.whenReady().then(async () => {
     defaultDirectory,
     onChange: snapshot => sendToWindow('downloads:changed', snapshot)
   });
+  downloadManager.maxConcurrentDownloads = settings.maxConcurrentDownloads;
   localStore = new LocalStore({ userDataPath: dataDirectory, appPath: app.getAppPath() });
   cloudStore = new CloudStore({ dataDirectory, safeStorage });
   await Promise.all([downloadManager.initialize(), localStore.initialize(), cloudStore.initialize()]);
+  await restorePlaytimeSessions();
 
   registerIpc();
   createWindow();

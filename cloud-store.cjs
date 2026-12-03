@@ -277,10 +277,23 @@ class CloudStore {
   }
 
   async listGames() {
-    const identity = await this.getIdentity();
+    let isAdmin = false;
+    try {
+      const identity = await this.getIdentity();
+      isAdmin = Boolean(identity?.isAdmin);
+    } catch (error) {
+      console.warn('GameZone admin identity could not be resolved; using the public catalogue:', error.message);
+    }
+
     const query = new URLSearchParams({ select: '*', order: 'sort_order.asc,title.asc' });
-    if (!identity.isAdmin) query.set('is_published', 'eq.true');
-    const rows = await this.request('/rest/v1/games?' + query.toString());
+    if (!isAdmin) {
+      query.set('is_published', 'eq.true');
+      query.set('status', 'eq.available');
+    }
+    const rows = await this.request(
+      '/rest/v1/games?' + query.toString(),
+      isAdmin ? {} : { auth: false }
+    );
     return Array.isArray(rows) ? rows.map(mapGame) : [];
   }
 

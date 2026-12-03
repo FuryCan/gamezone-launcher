@@ -108,8 +108,12 @@ create policy user_roles_select_self_or_admin on public.user_roles for select to
 using ((select auth.uid()) = user_id or (select private.is_admin()));
 
 drop policy if exists games_read_published_or_admin on public.games;
-create policy games_read_published_or_admin on public.games for select to anon, authenticated
-using (is_published = true or (select private.is_admin()));
+drop policy if exists games_read_published_anon on public.games;
+create policy games_read_published_anon on public.games for select to anon
+using (is_published = true and status = 'available');
+drop policy if exists games_read_published_authenticated on public.games;
+create policy games_read_published_authenticated on public.games for select to authenticated
+using ((is_published = true and status = 'available') or (select private.is_admin()));
 drop policy if exists games_admin_insert on public.games;
 create policy games_admin_insert on public.games for insert to authenticated
 with check ((select private.is_admin()));
@@ -121,9 +125,17 @@ create policy games_admin_delete on public.games for delete to authenticated
 using ((select private.is_admin()));
 
 drop policy if exists game_updates_read_published_or_admin on public.game_updates;
-create policy game_updates_read_published_or_admin on public.game_updates for select to anon, authenticated
+drop policy if exists game_updates_read_published_anon on public.game_updates;
+create policy game_updates_read_published_anon on public.game_updates for select to anon
+using (exists (
+  select 1 from public.games g
+  where g.id = game_updates.game_id and g.is_published = true and g.status = 'available'
+));
+drop policy if exists game_updates_read_published_authenticated on public.game_updates;
+create policy game_updates_read_published_authenticated on public.game_updates for select to authenticated
 using ((select private.is_admin()) or exists (
-  select 1 from public.games g where g.id = game_id and g.is_published = true
+  select 1 from public.games g
+  where g.id = game_updates.game_id and g.is_published = true and g.status = 'available'
 ));
 drop policy if exists game_updates_admin_insert on public.game_updates;
 create policy game_updates_admin_insert on public.game_updates for insert to authenticated

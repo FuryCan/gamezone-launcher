@@ -5,6 +5,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('gamezone', {
   getAppState: () => ipcRenderer.invoke('app:get-state'),
   openExternal: url => ipcRenderer.invoke('app:open-external', url),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: input => ipcRenderer.invoke('settings:save', input),
+  getPlaytime: () => ipcRenderer.invoke('playtime:get'),
   getGames: () => ipcRenderer.invoke('catalog:get-games'),
   checkUpdates: () => ipcRenderer.invoke('update:check'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
@@ -44,6 +47,7 @@ contextBridge.exposeInMainWorld('gamezone', {
 
   onUpdateStatus: callback => subscribe('update:status', callback),
   onDownloadsChanged: callback => subscribe('downloads:changed', callback),
+  onPlaytimeChanged: callback => subscribe('playtime:changed', callback),
   onNotice: callback => subscribe('app:notice', callback)
 });
 

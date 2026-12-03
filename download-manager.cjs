@@ -200,6 +200,8 @@ class DownloadManager {
     this.fetchImpl = fetchImpl;
     this.jobs = new Map();
     this.activeId = null;
+    this.activeIds = new Set();
+    this.maxConcurrentDownloads = 3;
     this.persistTimer = null;
     this.queueFile = path.join(dataDirectory, 'download-queue.json');
   }
@@ -346,7 +348,7 @@ class DownloadManager {
   async resume(id) {
     const job = this.jobs.get(id);
     if (!job || !['paused', 'error'].includes(job.status)) return false;
-    if (this.activeId === id && job.abortController) {
+    if (this.activeIds.has(id) && job.abortController) {
       job.resumeRequested = true;
       job.error = null;
       this.emitChange();
@@ -368,7 +370,7 @@ class DownloadManager {
     job.resumeRequested = false;
     job.status = 'cancelled';
     job.abortController?.abort(new Error('İndirme iptal edildi.'));
-    if (this.activeId !== id) await fs.rm(job.partPath, { force: true }).catch(() => {});
+    if (!this.activeIds.has(id)) await fs.rm(job.partPath, { force: true }).catch(() => {});
     this.emitChange();
     return true;
   }
@@ -381,12 +383,29 @@ class DownloadManager {
     return true;
   }
 
-  async pump() {
-    if (this.activeId) return;
-    const job = [...this.jobs.values()].find(item => item.status === 'queued');
-    if (!job) return;
+  setMaxConcurrentDownloads(value) {
+    const limit = Number(value);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 6) {
+      throw new Error('Eşzamanlı indirme sayısı 1 ile 6 arasında olmalı.');
+    }
+    this.maxConcurrentDownloads = limit;
+    this.pump();
+    return this.maxConcurrentDownloads;
+  }
 
-    this.activeId = job.id;
+  async pump() {
+    while (this.activeIds.size < this.maxConcurrentDownloads) {
+      const job = [...this.jobs.values()].find(item =>
+        item.status === 'queued' && !this.activeIds.has(item.id)
+      );
+      if (!job) return;
+      this.activeIds.add(job.id);
+      this.activeId = this.activeIds.values().next().value || null;
+      void this.runJob(job);
+    }
+  }
+
+  async runJob(job) {
     job.status = 'downloading';
     job.error = null;
     job.abortController = new AbortController();
@@ -412,7 +431,8 @@ class DownloadManager {
       job.abortController = null;
       job.stopReason = null;
       job.resumeRequested = false;
-      if (this.activeId === job.id) this.activeId = null;
+      this.activeIds.delete(job.id);
+      this.activeId = this.activeIds.values().next().value || null;
       this.emitChange();
       setImmediate(() => this.pump());
     }
@@ -550,7 +570,10 @@ class DownloadManager {
     await pipeline(
       Readable.fromWeb(response.body),
       meter,
-      require('node:fs').createWriteStream(job.partPath, { flags: offset > 0 ? 'a' : 'w' }),
+      require('node:fs').createWriteStream(job.partPath, {
+        flags: offset > 0 ? 'a' : 'w',
+        highWaterMark: 1024 * 1024
+      }),
       { signal: job.abortController.signal }
     );
 
