@@ -209,5 +209,5 @@ test('unrecognized HTML download pages fail instead of being saved as game archi
   }));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const job = makeJob(root, { url: 'https://downloads.example/game-page' });
-  await assert.rejects(manager.requestWithSafeRedirects(job, job.abortController.signal, 0), /dosya yerine bir web sayfası/);
+  await assert.rejects(manager.requestWithSafeRedirects(job, job.abortController.signal, 0), /dosyanın kendisi yerine bir web sayfası/);
 });
