@@ -449,7 +449,7 @@ function renderAdmin() {
         '<label>Sürüm<input name="version" required value="1.0.0"></label></div>' +
         '<label>Açıklama<textarea name="description" rows="3" placeholder="Kısa oyun açıklaması"></textarea></label>' +
         '<label>Kapak görseli bağlantısı<input name="coverUrl" type="url" placeholder="https://..."></label>' +
-        '<label>Doğrudan indirme bağlantısı<input name="downloadUrl" type="url" placeholder="https://..."></label>' +
+        '<label>İndirme bağlantısı (Google Drive / MediaFire paylaşım linki de olur)<input name="downloadUrl" type="url" placeholder="https://drive.google.com/file/d/... veya https://www.mediafire.com/file/..."></label>' +
         '<div class="form-grid"><label>Dosya adı<input name="fileName" placeholder="game.zip"></label>' +
         '<label>Paket türü<select name="packageType"><option value="zip">ZIP arşivi</option>' +
         '<option value="installer">EXE / MSI yükleyici</option><option value="portable">Taşınabilir</option></select></label></div>' +

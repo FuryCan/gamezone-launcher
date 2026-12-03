@@ -132,3 +132,82 @@ test('file reservations avoid overwriting an existing or queued game file', asyn
   const second = await manager.reserveFilePath(root, 'same-game.zip');
   assert.equal(path.basename(second), 'same-game (2).zip');
 });
+
+
+test('Google Drive share URLs are converted to file download URLs', () => {
+  const url = DownloadManager.googleDriveDownloadUrl('https://drive.google.com/file/d/FILE_123/view?usp=sharing&resourcekey=KEY_456');
+  const parsed = new URL(url);
+  assert.equal(parsed.hostname, 'drive.google.com');
+  assert.equal(parsed.pathname, '/uc');
+  assert.equal(parsed.searchParams.get('export'), 'download');
+  assert.equal(parsed.searchParams.get('id'), 'FILE_123');
+  assert.equal(parsed.searchParams.get('resourcekey'), 'KEY_456');
+});
+
+test('Google Drive large-file confirmation form is resolved with hidden fields', () => {
+  const html = '<form action="https://drive.usercontent.google.com/download" method="get">' +
+    '<input type="hidden" name="id" value="FILE_123">' +
+    '<input type="hidden" name="export" value="download">' +
+    '<input type="hidden" name="confirm" value="TOKEN_ABC"></form>';
+  const result = DownloadManager.extractGoogleDriveConfirmation(html, 'FILE_123', new Headers(), 'https://drive.google.com/uc?id=FILE_123');
+  const parsed = new URL(result.url);
+  assert.equal(parsed.hostname, 'drive.usercontent.google.com');
+  assert.equal(parsed.searchParams.get('id'), 'FILE_123');
+  assert.equal(parsed.searchParams.get('confirm'), 'TOKEN_ABC');
+  assert.equal(result.cookie, '');
+});
+
+test('MediaFire share page resolves its download button URL', () => {
+  const html = '<a class="button" id="downloadButton" href="//download123.mediafire.com/file/game.zip?x=1&amp;y=2">Download</a>';
+  const url = DownloadManager.extractMediaFireDownloadUrl(html, 'https://www.mediafire.com/file/abc/game');
+  assert.equal(url, 'https://download123.mediafire.com/file/game.zip?x=1&y=2');
+});
+
+test('Google Drive share-page download follows the confirmation form', async t => {
+  const payload = Buffer.from('zip-binary-payload');
+  const calls = [];
+  const { root, manager } = await createManager(async (url, options) => {
+    calls.push({ url: String(url), headers: options.headers });
+    if (String(url).includes('drive.google.com/uc?')) {
+      return new Response('<form action="https://drive.usercontent.google.com/download" method="get">' +
+        '<input type="hidden" name="id" value="FILE_123">' +
+        '<input type="hidden" name="confirm" value="TOKEN"></form>',
+        { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    }
+    return new Response(payload, { status: 200, headers: { 'content-type': 'application/zip', 'content-length': String(payload.length) } });
+  });
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const job = makeJob(root, { url: 'https://drive.google.com/file/d/FILE_123/view?usp=sharing' });
+  const response = await manager.requestWithSafeRedirects(job, job.abortController.signal, 0);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /confirm=TOKEN/);
+});
+
+test('MediaFire share-page download follows the extracted download button', async t => {
+  const payload = Buffer.from('mediafire-binary-payload');
+  const calls = [];
+  const { root, manager } = await createManager(async (url, options) => {
+    calls.push({ url: String(url), headers: options.headers });
+    if (String(url).includes('mediafire.com/file/')) {
+      return new Response('<a id="downloadButton" href="https://download123.mediafire.com/game.zip">Download</a>',
+        { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    }
+    return new Response(payload, { status: 200, headers: { 'content-type': 'application/zip', 'content-length': String(payload.length) } });
+  });
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const job = makeJob(root, { url: 'https://www.mediafire.com/file/abc/game.zip' });
+  const response = await manager.requestWithSafeRedirects(job, job.abortController.signal, 0);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), payload);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /^https:\/\/download123\.mediafire\.com\//);
+});
+
+test('unrecognized HTML download pages fail instead of being saved as game archives', async t => {
+  const { root, manager } = await createManager(async () => new Response('<html><body>Not a file</body></html>', {
+    status: 200, headers: { 'content-type': 'text/html' }
+  }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const job = makeJob(root, { url: 'https://downloads.example/game-page' });
+  await assert.rejects(manager.requestWithSafeRedirects(job, job.abortController.signal, 0), /dosya yerine bir web sayfası/);
+});

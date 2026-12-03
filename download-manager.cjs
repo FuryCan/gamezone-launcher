@@ -55,6 +55,115 @@ function publicJob(job) {
   };
 }
 
+
+function decodeHtmlEntities(value) {
+  return String(value || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([a-f0-9]+);/gi, (_match, code) => String.fromCodePoint(parseInt(code, 16)));
+}
+function htmlAttribute(tag, name) {
+  const attributes = String(tag || '').matchAll(/([a-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi);
+  for (const match of attributes) {
+    if (match[1].toLowerCase() === name.toLowerCase()) return decodeHtmlEntities(match[2] ?? match[3] ?? match[4] ?? '');
+  }
+  return '';
+}
+function isGoogleHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return host === 'google.com' || host.endsWith('.google.com') || host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com');
+}
+function isMediaFireHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  return host === 'mediafire.com' || host.endsWith('.mediafire.com');
+}
+function shareProvider(value) {
+  let url;
+  try { url = value instanceof URL ? value : new URL(String(value || '')); } catch { return ''; }
+  if (url.hostname.toLowerCase() === 'drive.google.com' || url.hostname.toLowerCase() === 'drive.usercontent.google.com') return 'google-drive';
+  if (isMediaFireHost(url.hostname)) return 'mediafire';
+  return '';
+}
+function googleDriveFileId(url) {
+  const pathMatch = /^\/file\/d\/([^/]+)/i.exec(url.pathname);
+  return pathMatch?.[1] || url.searchParams.get('id') || '';
+}
+function googleDriveDownloadUrl(value) {
+  const url = validateHttpsUrl(value);
+  if (url.hostname.toLowerCase() !== 'drive.google.com') return url.toString();
+  const id = googleDriveFileId(url);
+  if (!id) return url.toString();
+  const direct = new URL('https://drive.google.com/uc');
+  direct.searchParams.set('export', 'download');
+  direct.searchParams.set('id', id);
+  const resourceKey = url.searchParams.get('resourcekey');
+  if (resourceKey) direct.searchParams.set('resourcekey', resourceKey);
+  const confirm = url.searchParams.get('confirm');
+  if (confirm) direct.searchParams.set('confirm', confirm);
+  return direct.toString();
+}
+function responseCookieHeader(headers) {
+  if (!headers) return '';
+  let values = [];
+  if (typeof headers.getSetCookie === 'function') values = headers.getSetCookie();
+  else {
+    const combined = headers.get('set-cookie');
+    if (combined) values = combined.split(/,(?=\s*[^;,=\s]+=[^;,]+)/);
+  }
+  return values.map(value => String(value).split(';', 1)[0].trim()).filter(Boolean).join('; ');
+}
+function extractGoogleDriveConfirmation(html, fileId, headers, pageUrl) {
+  const formTag = /<form\b[^>]*>/i.exec(String(html || ''))?.[0] || '';
+  if (formTag) {
+    const formStart = String(html).indexOf(formTag) + formTag.length;
+    const formEnd = String(html).indexOf('</form>', formStart);
+    const body = formEnd >= 0 ? String(html).slice(formStart, formEnd) : '';
+    const action = htmlAttribute(formTag, 'action');
+    const method = (htmlAttribute(formTag, 'method') || 'get').toLowerCase();
+    if (action && method === 'get') {
+      const target = new URL(action, pageUrl);
+      for (const input of body.matchAll(/<input\b[^>]*>/gi)) {
+        const name = htmlAttribute(input[0], 'name');
+        if (name) target.searchParams.append(name, htmlAttribute(input[0], 'value'));
+      }
+      if (fileId && !target.searchParams.has('id')) target.searchParams.set('id', fileId);
+      if (!target.searchParams.has('export')) target.searchParams.set('export', 'download');
+      const source = new URL(pageUrl);
+      if (source.searchParams.has('resourcekey') && !target.searchParams.has('resourcekey')) target.searchParams.set('resourcekey', source.searchParams.get('resourcekey'));
+      return { url: validateHttpsUrl(target.toString()).toString(), cookie: responseCookieHeader(headers) };
+    }
+  }
+  const anchors = String(html || '').match(/<a\b[^>]*>/gi) || [];
+  for (const tag of anchors) {
+    if (htmlAttribute(tag, 'id').toLowerCase() !== 'uc-download-link') continue;
+    const href = htmlAttribute(tag, 'href');
+    if (href) return { url: validateHttpsUrl(new URL(href, pageUrl).toString()).toString(), cookie: responseCookieHeader(headers) };
+  }
+  const cookies = responseCookieHeader(headers);
+  const warning = /(?:^|;\s*)download_warning_[^=]+=([^;]+)/i.exec(cookies);
+  if (warning && fileId) {
+    const target = new URL('https://drive.usercontent.google.com/download');
+    target.searchParams.set('id', fileId);
+    target.searchParams.set('export', 'download');
+    target.searchParams.set('confirm', warning[1]);
+    const source = new URL(pageUrl);
+    if (source.searchParams.has('resourcekey')) target.searchParams.set('resourcekey', source.searchParams.get('resourcekey'));
+    return { url: target.toString(), cookie: cookies };
+  }
+  return null;
+}
+function extractMediaFireDownloadUrl(html, pageUrl) {
+  const anchors = String(html || '').match(/<a\b[^>]*>/gi) || [];
+  const button = anchors.find(tag => htmlAttribute(tag, 'id').toLowerCase() === 'downloadbutton');
+  const href = button ? htmlAttribute(button, 'href') : '';
+  if (!href) return '';
+  return validateHttpsUrl(new URL(href, pageUrl).toString()).toString();
+}
+
 class DownloadManager {
   constructor({ dataDirectory, defaultDirectory, onChange = () => {}, fetchImpl = globalThis.fetch }) {
     this.dataDirectory = dataDirectory;
@@ -252,24 +361,71 @@ class DownloadManager {
     }
   }
 
-  async requestWithSafeRedirects(job, signal, offset) {
-    let url = validateHttpsUrl(job.url);
-    for (let attempt = 0; attempt <= 5; attempt += 1) {
-      const headers = offset > 0 ? { Range: 'bytes=' + offset + '-' } : {};
-      const response = await this.fetchImpl(url, {
-        method: 'GET',
-        headers,
-        redirect: 'manual',
-        signal
-      });
-
-      if (!REDIRECT_CODES.has(response.status)) return response;
+  async fetchFollowingRedirects(value, signal, offset = 0, extraHeaders = {}) {
+    let url = validateHttpsUrl(value);
+    let cookies = String(extraHeaders.Cookie || '');
+    for (let attempt = 0; attempt <= 7; attempt += 1) {
+      const headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36',
+        Accept: '*/*',
+        ...extraHeaders
+      };
+      if (offset > 0) headers.Range = 'bytes=' + offset + '-';
+      if (isGoogleHost(url.hostname) && cookies) headers.Cookie = cookies;
+      else delete headers.Cookie;
+      const response = await this.fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal });
+      if (isGoogleHost(url.hostname)) {
+        const received = responseCookieHeader(response.headers);
+        if (received) cookies = [cookies, received].filter(Boolean).join('; ');
+      }
+      if (!REDIRECT_CODES.has(response.status)) return { response, url };
       const location = response.headers.get('location');
       await response.body?.cancel().catch(() => {});
       if (!location) throw new Error('İndirme sunucusu geçersiz yönlendirme döndürdü.');
       url = validateHttpsUrl(new URL(location, url).toString());
     }
     throw new Error('İndirme bağlantısı çok fazla yönlendirme yaptı.');
+  }
+
+  async requestWithSafeRedirects(job, signal, offset) {
+    const sourceUrl = validateHttpsUrl(job.url);
+    const provider = shareProvider(sourceUrl);
+    const startUrl = provider === 'google-drive' ? googleDriveDownloadUrl(sourceUrl) : sourceUrl.toString();
+    let result = await this.fetchFollowingRedirects(startUrl, signal, 0);
+    let response = result.response;
+    const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      const html = await response.text();
+      let resolved = null;
+      if (provider === 'google-drive' || shareProvider(result.url) === 'google-drive') {
+        resolved = extractGoogleDriveConfirmation(html, googleDriveFileId(sourceUrl), response.headers, result.url);
+      } else if (provider === 'mediafire' || shareProvider(result.url) === 'mediafire') {
+        const directUrl = extractMediaFireDownloadUrl(html, result.url);
+        if (directUrl) resolved = { url: directUrl, referer: result.url };
+      }
+      if (!resolved) {
+        if (provider === 'google-drive') throw new Error('Google Drive dosyası doğrudan indirilemedi. Dosya paylaşımını “Bağlantıya sahip herkes görüntüleyebilir” yap; kota, erişim veya onay engeli varsa Drive indirme sayfasını kontrol et.');
+        if (provider === 'mediafire') throw new Error('MediaFire indirme bağlantısı sayfadan alınamadı. Tek dosyalık herkese açık paylaşım linki kullan; klasör, özel veya doğrulama isteyen bağlantılar otomatik indirilemeyebilir.');
+        throw new Error('Bu bağlantı dosyanın kendisi yerine bir web sayfası açıyor. Google Drive/MediaFire paylaşım linki veya doğrudan HTTPS dosya bağlantısı kullan.');
+      }
+      const headers = {};
+      if (resolved.cookie) headers.Cookie = resolved.cookie;
+      if (resolved.referer) headers.Referer = resolved.referer;
+      result = await this.fetchFollowingRedirects(resolved.url, signal, offset, headers);
+      response = result.response;
+    } else if (offset > 0) {
+      await response.body?.cancel().catch(() => {});
+      result = await this.fetchFollowingRedirects(startUrl, signal, offset);
+      response = result.response;
+    }
+    const finalType = String(response.headers.get('content-type') || '').toLowerCase();
+    if (finalType.includes('text/html')) {
+      await response.body?.cancel().catch(() => {});
+      if (provider === 'google-drive') throw new Error('Google Drive hâlâ dosya yerine onay veya erişim sayfası döndürüyor. Paylaşım iznini ve indirme kotasını kontrol et.');
+      if (provider === 'mediafire') throw new Error('MediaFire dosya yerine doğrulama veya bekleme sayfası döndürdü. Bu bağlantı launcher üzerinden indirilemiyor.');
+      throw new Error('İndirme adresi dosya yerine HTML sayfası döndürdü. Doğrudan dosya bağlantısı ekle.');
+    }
+    return response;
   }
 
   async download(job) {
@@ -368,6 +524,10 @@ class DownloadManager {
 DownloadManager.validateHttpsUrl = validateHttpsUrl;
 DownloadManager.safeFileName = safeFileName;
 DownloadManager.validSha256 = validSha256;
+DownloadManager.googleDriveDownloadUrl = googleDriveDownloadUrl;
+DownloadManager.extractMediaFireDownloadUrl = extractMediaFireDownloadUrl;
+DownloadManager.extractGoogleDriveConfirmation = extractGoogleDriveConfirmation;
+DownloadManager.shareProvider = shareProvider;
 DownloadManager.publicJob = publicJob;
 
 module.exports = DownloadManager;
