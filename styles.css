@@ -156,6 +156,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .user-copy b { display: block; max-width: 145px; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .user-copy small { display: block; margin-top: 4px; color: #a7b2c0; font-size: 9px; }
+.local-indicator.offline { background: #be806f; }
 .local-indicator {
   width: 7px;
   height: 7px;
