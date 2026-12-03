@@ -574,7 +574,7 @@ async function handleMemberAuthSubmit(form) {
   const button = form.querySelector('button[type="submit"], button[data-action="save-game"]');
   if (button) button.disabled = true;
   try {
-    if (form.id === 'member-login-form') {
+    if (form.getAttribute('id') === 'member-login-form') {
       await window.gamezone.loginMember(values);
       showToast('GameZone hesabına giriş yapıldı.');
     } else {
@@ -620,13 +620,14 @@ async function handleAdminForm(form) {
   const button = form.querySelector('button[type="submit"], button[data-action="save-game"]');
   if (button) button.disabled = true;
   try {
-    if (form.id === 'game-form') {
+    const formType = form.getAttribute('id');
+  if (formType === 'game-form') {
       // FormData only includes checked checkboxes; unchecked boxes are false.
       values.isPublished = Object.prototype.hasOwnProperty.call(values, 'isPublished');
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
       await window.gamezone.saveGame(values);
       showToast('Oyun kaydedildi.');
-    } else if (form.id === 'update-form') {
+    } else if (formType === 'update-form') {
       // Avoid brittle DOM lookups: read the checkbox state from submitted form data.
       values.isMandatory = Object.prototype.hasOwnProperty.call(values, 'isMandatory');
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
@@ -807,10 +808,10 @@ document.addEventListener('submit', async event => {
   } else if (form.id === 'founder-login-form') {
     event.preventDefault();
     await handleFounderSubmit(form);
-  } else if (form.id === 'member-login-form' || form.id === 'member-signup-form') {
+  } else if (form.getAttribute('id') === 'member-login-form' || form.getAttribute('id') === 'member-signup-form') {
     event.preventDefault();
     await handleMemberAuthSubmit(form);
-  } else if (form.id === 'game-form' || form.id === 'update-form') {
+  } else if (form.getAttribute('id') === 'game-form' || form.getAttribute('id') === 'update-form') {
     event.preventDefault();
     await handleAdminForm(form);
   }
