@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld('gamezone', {
   getAppState: () => ipcRenderer.invoke('app:get-state'),
   openExternal: url => ipcRenderer.invoke('app:open-external', url),
   getGames: () => ipcRenderer.invoke('catalog:get-games'),
+  checkUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
 
   getProfile: () => ipcRenderer.invoke('profile:get'),
   updateProfile: input => ipcRenderer.invoke('profile:update', input),
