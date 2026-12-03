@@ -189,7 +189,7 @@ function registerIpc() {
     return {
       version: app.getVersion(),
       local: {
-        profile: cloud.authenticated ? cloud.profile : localStore.profile,
+        profile: cloud.authenticated ? cloud.profile : { ...localStore.profile, kind: 'guest' },
         founder: {
           configured: Boolean(cloud.founderUsername),
           authenticated: Boolean(cloud.isAdmin),
@@ -220,7 +220,7 @@ function registerIpc() {
 
   ipcMain.handle('profile:get', async () => {
     const identity = await cloudStore.getIdentity();
-    return identity.authenticated ? identity.profile : localStore.profile;
+    return identity.authenticated ? identity.profile : { ...localStore.profile, kind: 'guest' };
   });
   ipcMain.handle('profile:update', async (_event, input) => {
     const identity = await cloudStore.getIdentity();
