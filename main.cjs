@@ -66,7 +66,6 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#090b12',
     title: 'GameZone Launcher',
-    icon: path.join(__dirname, 'assets', 'gamezone.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

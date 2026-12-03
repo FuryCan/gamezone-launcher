@@ -37,8 +37,7 @@
       "styles.css",
       "games.json",
       "package.json",
-      "assets/gamezone.svg",
-      "assets/gamezone.ico"
+      "assets/gamezone.svg"
     ],
     "win": {
       "target": [
@@ -49,16 +48,13 @@
           ]
         }
       ],
-      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}",
-      "icon": "assets/gamezone.ico"
+      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "installerIcon": "assets/gamezone.ico",
-      "uninstallerIcon": "assets/gamezone.ico"
+      "createStartMenuShortcut": true
     },
     "publish": [
       {
