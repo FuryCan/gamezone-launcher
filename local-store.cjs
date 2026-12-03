@@ -211,7 +211,7 @@ class LocalStore {
   async saveGame(input) {
     this.requireFounder();
     const title = safeText(input?.title, 120);
-    const category = safeText(input?.category, 60);
+    const category = safeText(input?.category, 300);
     const description = safeText(input?.description, 2000);
     const version = safeText(input?.version, 40);
     const slug = makeSlug(input?.slug || title);
@@ -308,15 +308,14 @@ class LocalStore {
 }
 
 function formatBytes(value) {
-  if (!value) return 'Belirtilmedi';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let amount = value;
-  let index = 0;
-  while (amount >= 1024 && index < units.length - 1) {
-    amount /= 1024;
-    index += 1;
-  }
-  return amount.toFixed(index ? 1 : 0) + ' ' + units[index];
+  const bytes = Number(value) || 0;
+  if (bytes <= 0) return 'Boyut belirtilmedi';
+  const gb = Math.floor(bytes / (1024 ** 3));
+  const mb = Math.floor((bytes % (1024 ** 3)) / (1024 ** 2));
+  if (gb) return gb + ' GB' + (mb ? ' ' + mb + ' MB' : '');
+  const kb = Math.floor((bytes % (1024 ** 2)) / 1024);
+  if (mb) return mb + ' MB' + (kb ? ' ' + kb + ' KB' : '');
+  return kb ? kb + ' KB' : bytes + ' B';
 }
 
 LocalStore.makeSlug = makeSlug;

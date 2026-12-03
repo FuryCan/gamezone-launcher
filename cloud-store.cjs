@@ -47,11 +47,13 @@ function mapUpdate(row) {
 }
 function formatBytes(value) {
   const bytes = Number(value) || 0;
-  if (!bytes) return 'Belirtilmedi';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let amount = bytes, index = 0;
-  while (amount >= 1024 && index < units.length - 1) { amount /= 1024; index++; }
-  return amount.toFixed(index ? 1 : 0) + ' ' + units[index];
+  if (bytes <= 0) return 'Boyut belirtilmedi';
+  const gb = Math.floor(bytes / (1024 ** 3));
+  const mb = Math.floor((bytes % (1024 ** 3)) / (1024 ** 2));
+  if (gb) return gb + ' GB' + (mb ? ' ' + mb + ' MB' : '');
+  const kb = Math.floor((bytes % (1024 ** 2)) / 1024);
+  if (mb) return mb + ' MB' + (kb ? ' ' + kb + ' KB' : '');
+  return kb ? kb + ' KB' : bytes + ' B';
 }
 
 class CloudStore {
@@ -309,7 +311,7 @@ class CloudStore {
 
   async saveGame(input) {
     const title = cleanText(input?.title, 120);
-    const category = cleanText(input?.category, 60);
+    const category = cleanText(input?.category, 300);
     const version = cleanText(input?.version, 40) || '1.0.0';
     const slug = makeSlug(input?.slug || title);
     if (!title || !category || !slug) throw new Error('Oyun adı ve kategorisi zorunlu.');

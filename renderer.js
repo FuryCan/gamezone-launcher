@@ -56,16 +56,13 @@ function showToast(message, isError = false) {
 function formatBytes(value) {
   const bytes = Number(value) || 0;
   if (bytes <= 0) return 'Boyut belirtilmedi';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let size = bytes;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return size.toFixed(unit ? 1 : 0) + ' ' + units[unit];
+  const gb = Math.floor(bytes / (1024 ** 3));
+  const mb = Math.floor((bytes % (1024 ** 3)) / (1024 ** 2));
+  if (gb) return gb + ' GB' + (mb ? ' ' + mb + ' MB' : '');
+  const kb = Math.floor((bytes % (1024 ** 2)) / 1024);
+  if (mb) return mb + ' MB' + (kb ? ' ' + kb + ' KB' : '');
+  return kb ? kb + ' KB' : bytes + ' B';
 }
-
 function splitCategories(value) {
   const raw = Array.isArray(value) ? value.join(',') : String(value || '');
   const result = [...new Set(raw.split(/[;,|]/).map(item => item.trim()).filter(Boolean))];

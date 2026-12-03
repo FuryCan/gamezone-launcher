@@ -17,7 +17,7 @@ create table if not exists public.games (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique check (char_length(slug) between 1 and 140),
   title text not null check (char_length(title) between 1 and 120),
-  category text not null check (char_length(category) between 1 and 60),
+  category text not null check (char_length(category) between 1 and 300),
   description text not null default '',
   version text not null default '1.0.0',
   cover_url text not null default '',
