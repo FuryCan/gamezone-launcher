@@ -1,18 +1,17 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.3.0",
-  "description": "GameZone Ailesi Windows oyun merkezi",
+  "version": "0.4.0",
+  "description": "GameZone Ailesi için sade Windows oyun yöneticisi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check backend.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check local-store.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
     "test": "node --test",
     "dist:win": "electron-builder --win nsis --publish never"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0",
     "electron-updater": "6.8.12",
     "extract-zip": "2.0.1"
   },
@@ -29,7 +28,7 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "backend.cjs",
+      "local-store.cjs",
       "download-manager.cjs",
       "index.html",
       "renderer.js",

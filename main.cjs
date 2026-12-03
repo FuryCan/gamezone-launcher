@@ -1,17 +1,17 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawn } = require('node:child_process');
 const { autoUpdater } = require('electron-updater');
 const extractZip = require('extract-zip');
 const DownloadManager = require('./download-manager.cjs');
-const BackendService = require('./backend.cjs');
+const LocalStore = require('./local-store.cjs');
 
 let win;
 let downloadManager;
-let backend;
+let localStore;
 let installedGamesPath;
 let downloadFolderSettingsPath;
 
@@ -184,7 +184,7 @@ async function launchGame(gameId) {
 function registerIpc() {
   ipcMain.handle('app:get-state', async () => ({
     version: app.getVersion(),
-    backend: await backend.getState(),
+    local: await localStore.getAppState(),
     downloadFolder: downloadManager.defaultDirectory
   }));
 
@@ -193,37 +193,25 @@ function registerIpc() {
     return true;
   });
 
-  ipcMain.handle('catalog:get-games', async () => {
-    if (backend.isConfigured) {
-      try {
-        const games = await backend.listGames();
-        return { games, source: 'supabase', warning: null };
-      } catch (error) {
-        const fallback = await readJson(path.join(app.getAppPath(), 'games.json'), { games: [] });
-        return {
-          games: Array.isArray(fallback) ? fallback : (fallback.games || []),
-          source: 'local',
-          warning: 'Çevrimiçi katalog açılamadı: ' + error.message
-        };
-      }
-    }
-    const fallback = await readJson(path.join(app.getAppPath(), 'games.json'), { games: [] });
-    return {
-      games: Array.isArray(fallback) ? fallback : (fallback.games || []),
-      source: 'local',
-      warning: null
-    };
-  });
+  ipcMain.handle('catalog:get-games', async () => ({
+    games: await localStore.listGames(),
+    source: 'local'
+  }));
 
-  ipcMain.handle('backend:configure', async (_event, config) => backend.configure(config));
-  ipcMain.handle('backend:signup', async (_event, input) => backend.signUp(input));
-  ipcMain.handle('backend:signin', async (_event, input) => backend.signIn(input));
-  ipcMain.handle('backend:signout', async () => backend.signOut());
-  ipcMain.handle('backend:state', async () => backend.getState());
-  ipcMain.handle('backend:save-game', async (_event, input) => backend.saveGame(input));
-  ipcMain.handle('backend:delete-game', async (_event, id) => backend.deleteGame(id));
-  ipcMain.handle('backend:list-updates', async (_event, gameId) => backend.listUpdates(gameId));
-  ipcMain.handle('backend:publish-update', async (_event, input) => backend.publishUpdate(input));
+  ipcMain.handle('profile:get', async () => localStore.profile);
+  ipcMain.handle('profile:update', async (_event, input) => localStore.updateProfile(input));
+  ipcMain.handle('favorites:get', async () => localStore.getFavorites());
+  ipcMain.handle('favorites:save', async (_event, ids) => localStore.saveFavorites(ids));
+
+  ipcMain.handle('founder:state', async () => localStore.getAppState().then(state => state.founder));
+  ipcMain.handle('founder:setup', async (_event, input) => localStore.setupFounder(input));
+  ipcMain.handle('founder:login', async (_event, input) => localStore.loginFounder(input));
+  ipcMain.handle('founder:logout', async () => localStore.logoutFounder());
+
+  ipcMain.handle('admin:save-game', async (_event, input) => localStore.saveGame(input));
+  ipcMain.handle('admin:delete-game', async (_event, id) => localStore.deleteGame(id));
+  ipcMain.handle('admin:list-updates', async (_event, gameId) => localStore.listUpdates(gameId));
+  ipcMain.handle('admin:publish-update', async (_event, input) => localStore.publishUpdate(input));
 
   ipcMain.handle('downloads:list', async () => downloadManager.list());
   ipcMain.handle('downloads:add', async (_event, input) => downloadManager.add(input));
@@ -271,8 +259,8 @@ app.whenReady().then(async () => {
     defaultDirectory,
     onChange: snapshot => sendToWindow('downloads:changed', snapshot)
   });
-  backend = new BackendService({ app, safeStorage });
-  await Promise.all([downloadManager.initialize(), backend.initialize()]);
+  localStore = new LocalStore({ userDataPath: dataDirectory, appPath: app.getAppPath() });
+  await Promise.all([downloadManager.initialize(), localStore.initialize()]);
 
   registerIpc();
   createWindow();

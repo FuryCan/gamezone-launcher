@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'; font-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="theme-color" content="#090b12">
   <title>GameZone Launcher</title>
   <link rel="stylesheet" href="styles.css">
@@ -21,7 +21,7 @@
       <button class="nav" type="button" data-view="library"><span class="nav-icon">▦</span><span>Oyun Kütüphanesi</span></button>
       <button class="nav" type="button" data-view="downloads"><span class="nav-icon">⇩</span><span>İndirme Kuyruğu</span><span class="nav-count" id="download-count">0</span></button>
       <button class="nav" type="button" data-view="favorites"><span class="nav-icon">☆</span><span>Favoriler</span><span class="nav-count" id="favorite-count">0</span></button>
-      <button class="nav hidden" type="button" data-view="admin" id="admin-nav"><span class="nav-icon">⚙</span><span>Yönetici Paneli</span></button>
+      <button class="nav hidden" type="button" data-view="admin" id="admin-nav"><span class="nav-icon">⚙</span><span>Kurucu Paneli</span></button>
     </nav>
     <div class="sidebar-note">
       <div class="note-icon">✦</div>
@@ -30,7 +30,7 @@
     </div>
     <div class="sidebar-bottom">
       <div class="user-avatar">G</div>
-      <div class="user-copy"><b id="sidebar-user">Misafir</b><small id="sidebar-role">Yerel profil</small></div>
+      <div class="user-copy"><b id="sidebar-user">Misafir</b><small id="sidebar-role">Bu cihazdaki profil</small></div>
       <span class="local-indicator" id="backend-indicator" title="Yerel katalog etkin"></span>
     </div>
   </aside>
@@ -44,8 +44,9 @@
       </div>
       <div class="top-actions">
         <button id="download-folder" class="ghost" type="button">Klasör: <span id="folder-label">İndirilenler</span></button>
-        <button id="update-check" class="ghost" type="button">⟳ Güncellemeler</button>
-        <button id="account-button" class="account-button" type="button"><span id="account-avatar">G</span><b id="account-label">Hesap</b></button>
+        <button id="update-check" class="ghost" type="button">Güncellemeler</button>
+        <button id="founder-button" class="ghost founder-button" type="button">Kurucu girişi</button>
+        <button id="account-button" class="account-button" type="button"><span id="account-avatar">M</span><b id="account-label">Misafir profili</b></button>
       </div>
     </header>
 
@@ -79,7 +80,7 @@
       <section id="admin-panel" class="admin-panel hidden"></section>
     </section>
 
-    <footer><span>GAMEZONE LAUNCHER</span><span class="footer-separator">•</span><span id="version-label">Erken erişim</span><span class="footer-right">GameZone Ailesi</span></footer>
+    <footer><span>GAMEZONE LAUNCHER</span><span class="footer-separator">•</span><span id="version-label">Sürüm 0.4.0</span><span class="footer-right">GameZone Ailesi</span></footer>
   </main>
 </div>
 
