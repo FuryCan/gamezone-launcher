@@ -14,7 +14,7 @@ let games = [];
 let downloads = [];
 let installedGames = {};
 let appState = {
-  version: '0.4.0',
+  version: '0.5.0',
   local: {
     profile: { kind: 'guest', displayName: 'Misafir' },
     founder: { configured: false, authenticated: false }
