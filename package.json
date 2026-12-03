@@ -1,6 +1,6 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "GameZone Ailesi için sade Windows oyun yöneticisi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
@@ -37,7 +37,8 @@
       "styles.css",
       "games.json",
       "package.json",
-      "assets/gamezone.svg"
+      "assets/gamezone.svg",
+      "assets/gamezone.ico"
     ],
     "win": {
       "target": [
@@ -48,13 +49,16 @@
           ]
         }
       ],
-      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}"
+      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}",
+      "icon": "assets/gamezone.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/gamezone.ico",
+      "uninstallerIcon": "assets/gamezone.ico"
     },
     "publish": [
       {
