@@ -95,13 +95,21 @@ function updateIdentity() {
   const name = profile.displayName || (profile.kind === 'member' ? 'GameZone Üyesi' : 'Misafir');
   document.getElementById('sidebar-user').textContent = name;
   document.getElementById('sidebar-role').textContent =
-    profile.kind === 'member' ? 'GameZone profili' : 'Misafir profili';
+    profile.kind === 'founder' ? 'GameZone kurucusu'
+      : profile.kind === 'member' ? 'GameZone üyesi' : 'Bu cihazdaki misafir';
   document.getElementById('account-label').textContent =
-    profile.kind === 'member' ? 'Üye profili' : 'Misafir profili';
+    profile.kind === 'founder' ? 'Kurucu hesabı'
+      : profile.kind === 'member' ? 'Üye hesabı' : 'Misafir profili';
   document.getElementById('account-avatar').textContent =
-    profile.kind === 'member' ? 'G' : 'M';
+    profile.kind === 'founder' ? 'K' : profile.kind === 'member' ? 'G' : 'M';
   document.getElementById('founder-button').textContent = founder.authenticated
-    ? 'Kurucu oturumu açık' : (founder.configured ? 'Kurucu girişi' : 'Kurucu hesabını kur');
+    ? 'Kurucu oturumu açık' : 'Kurucu girişi';
+  const backend = document.getElementById('backend-indicator');
+  if (backend) {
+    const connected = Boolean(appState.cloud?.connected);
+    backend.title = connected ? 'GameZone bulut bağlantısı etkin' : 'Bulut bağlantısı yok; yerel katalog kullanılabilir';
+    backend.classList.toggle('offline', !connected);
+  }
   document.getElementById('admin-nav').classList.toggle('hidden', !founder.authenticated);
 }
 
@@ -430,7 +438,7 @@ function renderAdmin() {
   ).join('');
 
   adminPanel.innerHTML =
-    '<div class="admin-local-note">Bu sürümde katalog ve yönetim değişiklikleri yalnızca bu Windows kullanıcısının cihazında saklanır.</div>' +
+    '<div class="admin-local-note">Bu katalog Supabase bulut veritabanında saklanır; yaptığın değişiklikler tüm GameZone kullanıcılarına yansır.</div>' +
     '<div class="admin-layout">' +
       '<section class="admin-card"><div class="admin-heading"><span class="eyebrow">KATALOG</span><h3>Oyun ekle veya düzenle</h3></div>' +
       '<form id="game-form" class="admin-form">' +
@@ -477,18 +485,41 @@ function renderAdmin() {
 
 function openProfileModal() {
   const profile = profileState();
+  const authenticated = Boolean(appState.cloud?.authenticated);
+  if (authenticated) {
+    openModal(
+      '<div class="modal-body"><span class="eyebrow">GAMEZONE HESABI</span>' +
+      '<h2 id="modal-title">Hesap ayarları</h2>' +
+      '<p class="modal-description">Üyeliğin ve favorilerin GameZone bulutunda saklanır.</p>' +
+      '<form id="profile-form" class="admin-form">' +
+        '<label>Görünen ad<input name="displayName" maxlength="40" value="' +
+        safeText(profile.displayName || 'GameZone Üyesi') + '" placeholder="Görünen ad"></label>' +
+        '<button type="submit" class="primary">Profili kaydet</button>' +
+      '</form><p class="form-hint">Oturum: ' + safeText(profile.email || 'GameZone hesabı') + '</p>' +
+      '<button type="button" class="danger-button" data-action="member-logout">Oturumu kapat</button></div>'
+    );
+    return;
+  }
   openModal(
-    '<div class="modal-body"><span class="eyebrow">BU CİHAZDAKİ PROFİL</span>' +
-    '<h2 id="modal-title">Profil ayarları</h2>' +
-    '<p class="modal-description">Hesap açmana veya şifre belirlemene gerek yok. Profilin, favorilerin ve tercihlerin bu Windows kullanıcısında saklanır.</p>' +
+    '<div class="modal-body"><span class="eyebrow">GAMEZONE HESABI</span>' +
+    '<h2 id="modal-title">Misafir veya üye olarak devam et</h2>' +
+    '<p class="modal-description">Misafir profilin bu bilgisayarda kalır. Üye hesabıyla giriş yaptığında favorilerin cihazların arasında eşitlenir.</p>' +
     '<form id="profile-form" class="admin-form">' +
-      '<label>Profil türü<select name="kind"><option value="guest"' +
-      (profile.kind === 'guest' ? ' selected' : '') + '>Misafir</option><option value="member"' +
-      (profile.kind === 'member' ? ' selected' : '') + '>GameZone Üyesi</option></select></label>' +
-      '<label>Görünen ad<input name="displayName" maxlength="28" value="' +
+      '<label>Misafir görünen adı<input name="displayName" maxlength="28" value="' +
       safeText(profile.displayName || 'Misafir') + '" placeholder="Görünen ad"></label>' +
-      '<button type="submit" class="primary">Profili kaydet</button>' +
-    '</form><p class="form-hint">GameZone Üyesi seçeneği çevrimiçi üyelik değildir; bu cihazdaki profil adıdır.</p></div>'
+      '<button type="submit" class="button-detail">Misafir profilini kaydet</button>' +
+    '</form><div class="admin-heading"><span class="eyebrow">MEVCUT ÜYELİK</span><h3>Giriş yap</h3></div>' +
+    '<form id="member-login-form" class="admin-form">' +
+      '<label>E-posta<input name="email" type="email" required autocomplete="username" placeholder="ornek@eposta.com"></label>' +
+      '<label>Şifre<input name="password" type="password" required autocomplete="current-password" minlength="10"></label>' +
+      '<button type="submit" class="primary">Üye girişi</button>' +
+    '</form><div class="admin-heading"><span class="eyebrow">YENİ HESAP</span><h3>GameZone üyesi ol</h3></div>' +
+    '<form id="member-signup-form" class="admin-form">' +
+      '<label>Görünen ad<input name="displayName" required maxlength="40" placeholder="Oyun içi adın"></label>' +
+      '<label>E-posta<input name="email" type="email" required autocomplete="email" placeholder="ornek@eposta.com"></label>' +
+      '<label>Şifre<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>' +
+      '<button type="submit" class="primary">Üyelik oluştur</button>' +
+    '</form><p class="form-hint">Üyelik doğrulaması için e-posta adresine bağlantı gönderilebilir.</p></div>'
   );
 }
 
@@ -498,37 +529,22 @@ function openFounderModal() {
     openModal(
       '<div class="modal-body"><span class="eyebrow">KURUCU OTURUMU</span>' +
       '<h2 id="modal-title">Yönetici erişimi açık</h2>' +
-      '<p class="modal-description">Kurucu hesabı: ' + safeText(founder.username) +
-      '</p><p class="form-hint">Bu hesap, yalnızca bu Windows kullanıcısının yerel kataloğunu düzenleyebilir.</p>' +
+      '<p class="modal-description">Kurucu hesabı: ' + safeText(founder.username || 'Kurucu') +
+      '</p><p class="form-hint">Oyun kataloğu ve yamalar artık tüm GameZone kullanıcıları için bulutta yönetilir.</p>' +
       '<div class="modal-actions"><button type="button" class="primary" data-action="open-admin">Kurucu panelini aç</button>' +
       '<button type="button" class="danger-button" data-action="founder-logout">Oturumu kapat</button></div></div>'
     );
     return;
   }
-
-  if (!founder.configured) {
-    openModal(
-      '<div class="modal-body"><span class="eyebrow">İLK KURULUM</span>' +
-      '<h2 id="modal-title">Kurucu hesabını oluştur</h2>' +
-      '<p class="modal-description">Bu Windows kullanıcısı için tek bir kurucu hesabı oluşturulur. Kullanıcı adı ve şifreyi yalnızca kurucu bilmelidir. Bu erişim yalnızca bu cihazdaki kataloğu yönetir.</p>' +
-      '<form id="founder-setup-form" class="admin-form">' +
-        '<label>Kurucu kullanıcı adı<input name="username" required minlength="3" maxlength="32" autocomplete="username" placeholder="Kurucu kullanıcı adı"></label>' +
-        '<label>Şifre<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="En az 12 karakter"></label>' +
-        '<label>Şifreyi tekrar gir<input name="passwordConfirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Şifreyi doğrula"></label>' +
-        '<button type="submit" class="primary">Kurucu hesabını oluştur</button>' +
-      '</form><p class="form-hint">Şifre cihazdaki uygulama verilerinde salt + scrypt özeti olarak saklanır; açık metin halinde kaydedilmez.</p></div>'
-    );
-  } else {
-    openModal(
-      '<div class="modal-body"><span class="eyebrow">KURUCU GİRİŞİ</span>' +
-      '<h2 id="modal-title">Yönetim erişimi</h2>' +
-      '<form id="founder-login-form" class="admin-form">' +
-        '<label>Kullanıcı adı<input name="username" required autocomplete="username"></label>' +
-        '<label>Şifre<input name="password" type="password" required autocomplete="current-password"></label>' +
-        '<button type="submit" class="primary">Giriş yap</button>' +
-      '</form><p class="form-hint">Bu bilgisayarda daha önce kurduğun kurucu hesabını kullan.</p></div>'
-    );
-  }
+  openModal(
+    '<div class="modal-body"><span class="eyebrow">KURUCU GİRİŞİ</span>' +
+    '<h2 id="modal-title">Yönetim erişimi</h2>' +
+    '<form id="founder-login-form" class="admin-form">' +
+      '<label>Kurucu kullanıcı adı<input name="username" required minlength="3" maxlength="32" autocomplete="username"></label>' +
+      '<label>Şifre<input name="password" type="password" required autocomplete="current-password"></label>' +
+      '<button type="submit" class="primary">Kurucu girişi yap</button>' +
+    '</form><p class="form-hint">Kurucu hesabı yalnızca proje sahibi tarafından Supabase Authentication panelinde oluşturulur. Normal üyeler kurucu yetkisi alamaz.</p></div>'
+  );
 }
 
 function formValues(form) {
@@ -552,29 +568,46 @@ async function handleProfileSubmit(form) {
   }
 }
 
+async function handleMemberAuthSubmit(form) {
+  const values = formValues(form);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    if (form.id === 'member-login-form') {
+      await window.gamezone.loginMember(values);
+      showToast('GameZone hesabına giriş yapıldı.');
+    } else {
+      const result = await window.gamezone.registerMember(values);
+      if (result.confirmationRequired) {
+        showToast('Kayıt alındı. E-posta adresine gelen doğrulama bağlantısını aç, ardından giriş yap.');
+        return;
+      }
+      showToast('GameZone üyeliğin oluşturuldu.');
+    }
+    await refreshAppState();
+    await loadFavorites();
+    await loadGames();
+    closeModal();
+  } catch (error) {
+    showToast(error.message || 'Üyelik işlemi tamamlanamadı.', true);
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
+}
+
 async function handleFounderSubmit(form) {
   const values = formValues(form);
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
   try {
-    if (form.id === 'founder-setup-form') {
-      if (values.password !== values.passwordConfirm) {
-        throw new Error('Şifreler eşleşmiyor.');
-      }
-      await window.gamezone.setupFounder({
-        username: values.username,
-        password: values.password
-      });
-      showToast('Kurucu hesabı oluşturuldu.');
-    } else {
-      await window.gamezone.loginFounder(values);
-      showToast('Kurucu girişi başarılı.');
-    }
+    await window.gamezone.loginFounder(values);
+    showToast('Kurucu girişi başarılı.');
     await refreshAppState();
     closeModal();
+    await loadGames();
     render();
   } catch (error) {
-    showToast(error.message || 'Kurucu işlemi tamamlanamadı.', true);
+    showToast(error.message || 'Kurucu girişi başarısız.', true);
   } finally {
     if (button.isConnected) button.disabled = false;
   }
@@ -710,12 +743,15 @@ async function performAction(button) {
     } catch (error) {
       showToast(error.message || 'Oyun silinemedi.', true);
     }
-  } else if (action === 'founder-logout') {
-    await window.gamezone.logoutFounder();
+  } else if (action === 'founder-logout' || action === 'member-logout') {
+    if (action === 'founder-logout') await window.gamezone.logoutFounder();
+    else await window.gamezone.logoutMember();
     await refreshAppState();
+    await loadFavorites();
+    await loadGames();
     closeModal();
     setView('home');
-    showToast('Kurucu oturumu kapatıldı.');
+    showToast('Oturum kapatıldı.');
   } else if (action === 'open-admin') {
     closeModal();
     setView('admin');
@@ -756,9 +792,12 @@ document.addEventListener('submit', async event => {
   if (form.id === 'profile-form') {
     event.preventDefault();
     await handleProfileSubmit(form);
-  } else if (form.id === 'founder-setup-form' || form.id === 'founder-login-form') {
+  } else if (form.id === 'founder-login-form') {
     event.preventDefault();
     await handleFounderSubmit(form);
+  } else if (form.id === 'member-login-form' || form.id === 'member-signup-form') {
+    event.preventDefault();
+    await handleMemberAuthSubmit(form);
   } else if (form.id === 'game-form' || form.id === 'update-form') {
     event.preventDefault();
     await handleAdminForm(form);
