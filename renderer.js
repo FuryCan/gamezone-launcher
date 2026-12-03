@@ -617,8 +617,8 @@ async function handleFounderSubmit(form) {
 async function handleAdminForm(form) {
   if (!form.reportValidity()) return;
   const values = formValues(form);
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
+  const button = form.querySelector('button[type="submit"], button[data-action="save-game"]');
+  if (button) button.disabled = true;
   try {
     if (form.id === 'game-form') {
       values.isPublished = form.elements.isPublished.checked;
