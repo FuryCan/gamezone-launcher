@@ -241,7 +241,7 @@ function updateBackgroundThrottle() {
   win.webContents.setBackgroundThrottling(Boolean(settings.backgroundLowPower && isBackground));
 }
 
-async async function saveSettings(input) {
+async function saveSettings(input) {
   const maxConcurrentDownloads = Number(input?.maxConcurrentDownloads);
   if (!Number.isInteger(maxConcurrentDownloads) || maxConcurrentDownloads < 1 || maxConcurrentDownloads > 6) {
     throw new Error('Eşzamanlı indirme sayısı 1 ile 6 arasında olmalı.');
