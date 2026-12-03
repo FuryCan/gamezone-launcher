@@ -1,6 +1,6 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "GameZone Ailesi için sade Windows oyun yöneticisi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
