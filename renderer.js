@@ -621,20 +621,20 @@ async function handleAdminForm(form) {
   if (button) button.disabled = true;
   try {
     if (form.id === 'game-form') {
-      const publishedField = form.querySelector('[name="isPublished"]');
-      if (!publishedField) throw new Error('Yayın durumu alanı bulunamadı. Formu yenileyip tekrar dene.');
-      values.isPublished = publishedField.checked;
+      // FormData only includes checked checkboxes; unchecked boxes are false.
+      values.isPublished = Object.prototype.hasOwnProperty.call(values, 'isPublished');
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
       await window.gamezone.saveGame(values);
       showToast('Oyun kaydedildi.');
-    } else {
-      const mandatoryField = form.querySelector('[name="isMandatory"]');
-      if (!mandatoryField) throw new Error('Zorunlu güncelleme alanı bulunamadı. Formu yenileyip tekrar dene.');
-      values.isMandatory = mandatoryField.checked;
+    } else if (form.id === 'update-form') {
+      // Avoid brittle DOM lookups: read the checkbox state from submitted form data.
+      values.isMandatory = Object.prototype.hasOwnProperty.call(values, 'isMandatory');
       values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
       await window.gamezone.publishUpdate(values);
       showToast('Yama kaydedildi.');
       form.reset();
+    } else {
+      throw new Error('Bilinmeyen yönetim formu. Sayfayı yenileyip tekrar dene.');
     }
     await refreshAdminView();
   } catch (error) {
