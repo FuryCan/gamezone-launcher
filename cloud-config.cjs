@@ -4,5 +4,5 @@
 module.exports = Object.freeze({
   url: 'https://styhqgcteiqpbpuciikh.supabase.co',
   publishableKey: 'sb_publishable_r7_T5akfI1mzqHmRPtdpuQ_fHek-E9Z',
-  founderEmailDomain: 'founder.gamezone.invalid'
+  founderEmailDomain: 'styhqgcteiqpbpuciikh.supabase.co'
 });
