@@ -5,7 +5,7 @@
 insert into public.user_roles (user_id, role)
 select id, 'admin'
 from auth.users
-where lower(email) = lower('replace-with-your-email@example.com')
+where lower(email) = lower('furycanm@styhqgcteiqpbpuciikh.supabase.co')
 on conflict (user_id)
 do update set role = excluded.role;
 
