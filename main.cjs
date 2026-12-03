@@ -210,6 +210,21 @@ function registerIpc() {
     return true;
   });
 
+  ipcMain.handle('update:check', async () => {
+    if (!app.isPackaged) return { state: 'dev' };
+    await autoUpdater.checkForUpdates();
+    return true;
+  });
+  ipcMain.handle('update:download', async () => {
+    if (!app.isPackaged) throw new Error('Geliştirici modunda launcher güncellemesi kullanılamaz.');
+    return autoUpdater.downloadUpdate();
+  });
+  ipcMain.handle('update:install', async () => {
+    if (!app.isPackaged) throw new Error('Geliştirici modunda launcher güncellemesi kullanılamaz.');
+    autoUpdater.quitAndInstall();
+    return true;
+  });
+
   ipcMain.handle('catalog:get-games', async () => {
     try {
       return { games: await cloudStore.listGames(), source: 'cloud' };
