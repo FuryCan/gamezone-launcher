@@ -16,6 +16,14 @@ function safeBytes(value) {
   const number = Number(value);
   return Number.isSafeInteger(number) && number >= 0 ? number : 0;
 }
+function httpsUrl(value, label) {
+  const text = cleanText(value, 2048);
+  if (!text) return '';
+  let parsed;
+  try { parsed = new URL(text); } catch { throw new Error(label + ' geçerli bir bağlantı değil.'); }
+  if (parsed.protocol !== 'https:' || !parsed.hostname) throw new Error(label + ' HTTPS kullanmalı.');
+  return parsed.toString();
+}
 function mapGame(row) {
   return {
     id: String(row.id), slug: row.slug, title: row.title, category: row.category,
@@ -311,7 +319,7 @@ class CloudStore {
     const published = Boolean(input?.isPublished);
     const row = {
       slug, title, category, description: cleanText(input?.description, 2000), version,
-      cover_url: cleanText(input?.coverUrl, 2048), download_url: cleanText(input?.downloadUrl, 2048),
+      cover_url: httpsUrl(input?.coverUrl, 'Kapak görseli'), download_url: httpsUrl(input?.downloadUrl, 'İndirme bağlantısı'),
       file_name: cleanText(input?.fileName, 180), sha256, file_size_bytes: size,
       package_type: ['zip', 'installer', 'portable'].includes(input?.packageType) ? input.packageType : 'zip',
       status: published ? 'available' : 'draft', is_published: published,
