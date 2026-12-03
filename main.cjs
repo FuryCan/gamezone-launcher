@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawn, execFile } = require('node:child_process');
@@ -66,12 +66,16 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#090b12',
     title: 'GameZone Launcher',
+    icon: path.join(__dirname, 'assets', 'gamezone.ico'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      devTools: !app.isPackaged
     }
   });
 
@@ -84,6 +88,8 @@ function createWindow() {
   win.on('restore', refreshBackgroundPolicy);
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('will-attach-webview', event => event.preventDefault());
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   updateBackgroundThrottle();
   win.webContents.setWindowOpenHandler(({ url }) => {
     openSafeExternal(url).catch(error => sendToWindow('app:notice', {
