@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawn } = require('node:child_process');
@@ -8,10 +8,12 @@ const { autoUpdater } = require('electron-updater');
 const extractZip = require('extract-zip');
 const DownloadManager = require('./download-manager.cjs');
 const LocalStore = require('./local-store.cjs');
+const CloudStore = require('./cloud-store.cjs');
 
 let win;
 let downloadManager;
 let localStore;
+let cloudStore;
 let installedGamesPath;
 let downloadFolderSettingsPath;
 
@@ -182,36 +184,80 @@ async function launchGame(gameId) {
 }
 
 function registerIpc() {
-  ipcMain.handle('app:get-state', async () => ({
-    version: app.getVersion(),
-    local: await localStore.getAppState(),
-    downloadFolder: downloadManager.defaultDirectory
-  }));
+  ipcMain.handle('app:get-state', async () => {
+    const cloud = await cloudStore.appState();
+    return {
+      version: app.getVersion(),
+      local: {
+        profile: cloud.authenticated ? cloud.profile : localStore.profile,
+        founder: {
+          configured: Boolean(cloud.founderUsername),
+          authenticated: Boolean(cloud.isAdmin),
+          username: cloud.founderUsername
+        }
+      },
+      cloud: {
+        connected: cloud.connected,
+        authenticated: cloud.authenticated,
+        isAdmin: cloud.isAdmin
+      },
+      downloadFolder: downloadManager.defaultDirectory
+    };
+  });
 
   ipcMain.handle('app:open-external', async (_event, url) => {
     await openSafeExternal(url);
     return true;
   });
 
-  ipcMain.handle('catalog:get-games', async () => ({
-    games: await localStore.listGames(),
-    source: 'local'
-  }));
+  ipcMain.handle('catalog:get-games', async () => {
+    try {
+      return { games: await cloudStore.listGames(), source: 'cloud' };
+    } catch (error) {
+      return { games: await localStore.listGames(), source: 'local', cloudError: error.message };
+    }
+  });
 
-  ipcMain.handle('profile:get', async () => localStore.profile);
-  ipcMain.handle('profile:update', async (_event, input) => localStore.updateProfile(input));
-  ipcMain.handle('favorites:get', async () => localStore.getFavorites());
-  ipcMain.handle('favorites:save', async (_event, ids) => localStore.saveFavorites(ids));
+  ipcMain.handle('profile:get', async () => {
+    const identity = await cloudStore.getIdentity();
+    return identity.authenticated ? identity.profile : localStore.profile;
+  });
+  ipcMain.handle('profile:update', async (_event, input) => {
+    const identity = await cloudStore.getIdentity();
+    return identity.authenticated
+      ? cloudStore.updateProfile(input)
+      : localStore.updateProfile({ ...input, kind: 'guest' });
+  });
+  ipcMain.handle('favorites:get', async () => {
+    const identity = await cloudStore.getIdentity();
+    return identity.authenticated ? cloudStore.getFavorites() : localStore.getFavorites();
+  });
+  ipcMain.handle('favorites:save', async (_event, ids) => {
+    const identity = await cloudStore.getIdentity();
+    return identity.authenticated ? cloudStore.saveFavorites(ids) : localStore.saveFavorites(ids);
+  });
 
-  ipcMain.handle('founder:state', async () => localStore.getAppState().then(state => state.founder));
-  ipcMain.handle('founder:setup', async (_event, input) => localStore.setupFounder(input));
-  ipcMain.handle('founder:login', async (_event, input) => localStore.loginFounder(input));
-  ipcMain.handle('founder:logout', async () => localStore.logoutFounder());
+  ipcMain.handle('member:register', async (_event, input) => cloudStore.registerMember(input));
+  ipcMain.handle('member:login', async (_event, input) => cloudStore.signIn(
+    String(input?.email || '').trim().toLowerCase(), String(input?.password || '')
+  ));
+  ipcMain.handle('member:logout', async () => cloudStore.signOut());
 
-  ipcMain.handle('admin:save-game', async (_event, input) => localStore.saveGame(input));
-  ipcMain.handle('admin:delete-game', async (_event, id) => localStore.deleteGame(id));
-  ipcMain.handle('admin:list-updates', async (_event, gameId) => localStore.listUpdates(gameId));
-  ipcMain.handle('admin:publish-update', async (_event, input) => localStore.publishUpdate(input));
+  ipcMain.handle('founder:state', async () => {
+    const cloud = await cloudStore.appState();
+    return {
+      configured: Boolean(cloud.founderUsername),
+      authenticated: Boolean(cloud.isAdmin),
+      username: cloud.founderUsername
+    };
+  });
+  ipcMain.handle('founder:login', async (_event, input) => cloudStore.signInFounder(input));
+  ipcMain.handle('founder:logout', async () => cloudStore.signOut());
+
+  ipcMain.handle('admin:save-game', async (_event, input) => cloudStore.saveGame(input));
+  ipcMain.handle('admin:delete-game', async (_event, id) => cloudStore.deleteGame(id));
+  ipcMain.handle('admin:list-updates', async (_event, gameId) => cloudStore.listUpdates(gameId));
+  ipcMain.handle('admin:publish-update', async (_event, input) => cloudStore.publishUpdate(input));
 
   ipcMain.handle('downloads:list', async () => downloadManager.list());
   ipcMain.handle('downloads:add', async (_event, input) => downloadManager.add(input));
@@ -260,7 +306,8 @@ app.whenReady().then(async () => {
     onChange: snapshot => sendToWindow('downloads:changed', snapshot)
   });
   localStore = new LocalStore({ userDataPath: dataDirectory, appPath: app.getAppPath() });
-  await Promise.all([downloadManager.initialize(), localStore.initialize()]);
+  cloudStore = new CloudStore({ dataDirectory, safeStorage });
+  await Promise.all([downloadManager.initialize(), localStore.initialize(), cloudStore.initialize()]);
 
   registerIpc();
   createWindow();
