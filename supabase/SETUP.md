@@ -1,42 +1,41 @@
-# GameZone bulut üyeliği kurulumu
+# GameZone Supabase backend
 
-Bu proje Supabase kullanır. Bu depoda Supabase projesi bağlı olmadığı için gerçek bir bulut veritabanı otomatik oluşturulmadı. Üyelik ve yönetici paneli için bir Supabase projesi gerekir.
+The production Supabase project for GameZone has been provisioned and the database schema in `schema.sql` has been applied.
 
-## 1. Supabase projesi oluştur
+- Project ref: `styhqgcteiqpbpuciikh`
+- Project URL: `https://styhqgcteiqpbpuciikh.supabase.co`
+- Region: `eu-west-1`
+- Plan: Free (the project quote returned $0/month at provisioning)
 
-1. https://supabase.com adresinden giriş yap ve yeni bir proje oluştur.
-2. Proje hazır olunca Project Settings / API Keys bölümünden Project URL ve **Publishable key** değerini kopyala.
-3. Secret key veya service_role anahtarını masaüstü launcher'a kesinlikle girme.
+## Database
 
-## 2. Veritabanını hazırla
+Run `schema.sql` in Supabase SQL Editor only when creating a fresh project or intentionally reapplying the idempotent schema. It creates:
 
-1. Supabase Dashboard içindeki SQL Editor'ü aç.
-2. Bu depodaki \`supabase/schema.sql\` dosyasının tamamını çalıştır.
-3. Auth / URL Configuration bölümünde gerekli e-posta doğrulama ayarlarını kontrol et. E-posta doğrulaması açıksa kayıt sırasında gelen bağlantıyı onayla.
+- `profiles`: user display profiles
+- `user_roles`: server-checked admin role assignments
+- `games`: shared game catalogue
+- `game_updates`: published game patches
+- `favorites`: per-account favorites
 
-## 3. Launcher'a bağlan
+RLS is enabled on every public table. The admin check reads `user_roles`; it does not trust user-editable metadata.
 
-GameZone Launcher'ı aç. Ayarlar > Bulut bağlantısı bölümüne:
-- Project URL
-- Publishable key
+## Founder account
 
-değerlerini girip kaydet. Bu anahtar istemci için tasarlanmış public anahtardır; yetki kontrolünü RLS politikaları yapar.
+The launcher still needs its cloud-auth integration before a founder or member should register. Do not create a local founder account in the current 0.4.0 launcher expecting it to work across devices.
 
-## 4. Kendi hesabını yönetici yap
+After the cloud-auth UI is implemented:
+1. Create/sign in to the intended founder Auth account.
+2. In Supabase SQL Editor, replace the email in `bootstrap-admin.sql` with the exact Auth email and run it once.
+3. Verify the account appears as `admin` in `public.user_roles`.
 
-Launcher'dan kendi e-posta adresinle kayıt ol ve hesabı doğrula. Sonra Supabase SQL Editor'de \`supabase/bootstrap-admin.sql\` dosyasını aç, örnek e-posta adresini kendi e-posta adresinle değiştir ve çalıştır.
+Only the project owner should run the bootstrap SQL. Normal launcher users cannot grant themselves the admin role.
 
-Yönetici rolü uygulama içinden kullanıcılara verilemez. Rol ataması sadece proje sahibi tarafından SQL Editor'de yapılır. Bu, sıradan kullanıcıların kendilerini yönetici yapmasını engeller.
+## Client key safety
 
-## 5. Katalog yönetimi
+The Electron client may contain only the Supabase Project URL and the public publishable key. Never bundle a Supabase secret key or legacy `service_role` key into the launcher, GitHub repository, or release artifacts.
 
-Yönetici hesabıyla launcher'a giriş yaptıktan sonra Yönetim Paneli menüsü görünür. Buradan oyun ekleyebilir, düzenleyebilir, yayımlayabilir veya kaldırabilirsin.
+## Current implementation status
 
-Oyunların \`downloadUrl\` alanına doğrudan dosya indirme bağlantısı ekle. Google Drive/MEGA paylaşım sayfası gibi HTML sayfaları uygulama içi indirme motoruna doğrudan dosya gibi verilemez; sağlayıcının doğrudan indirme URL'si gerekir.
+The backend schema is deployed. The existing 0.4.0 application still uses LocalStore for its profile, founder session, catalogue, favorites and patches. The next application change must replace those paths with Supabase Auth and RLS-protected queries, then add a cloud-connection indicator and cross-device synchronization.
 
-## Güvenlik notları
-
-- \`profiles\`, \`user_roles\` ve \`games\` tablolarında RLS açıktır.
-- Yönetici kontrolü kullanıcının düzenleyebildiği metadata'ya dayanmaz; ayrı \`user_roles\` tablosundan yapılır.
-- Uygulamada yalnızca publishable key bulunmalıdır. Secret/service_role anahtarı asla dağıtılmaz.
-- Yeni Supabase projelerinde Data API tabloları otomatik açılmayabileceğinden şema dosyası gerekli en düşük GRANT'leri RLS ile birlikte verir.
+Guest profiles can remain local by default. A signed-in GameZone member's profile and favorites will be cloud-backed. Anonymous Supabase sign-in can be enabled later if cross-device guest persistence is desired, but anonymous users cannot recover their account after losing their local session.
