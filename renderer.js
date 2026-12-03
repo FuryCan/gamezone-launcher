@@ -24,6 +24,11 @@ let activeView = 'home';
 let activeCategory = 'Tümü';
 let toastTimer;
 let activeDetailsId = null;
+const CATEGORY_CHOICES = [
+  'Aksiyon','Macera','RPG','FPS','TPS','Yarış','Spor','Strateji','Simülasyon',
+  'Korku','Hayatta Kalma','Bulmaca','Platform','Dövüş','Online','LAN','Co-op',
+  'Çok Oyunculu','Tek Oyunculu','MMO','Battle Royale','Açık Dünya','Sandbox','Roguelike'
+];
 
 function safeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -61,11 +66,24 @@ function formatBytes(value) {
   return size.toFixed(unit ? 1 : 0) + ' ' + units[unit];
 }
 
+function splitCategories(value) {
+  const raw = Array.isArray(value) ? value.join(',') : String(value || '');
+  const result = [...new Set(raw.split(/[;,|]/).map(item => item.trim()).filter(Boolean))];
+  return result.length ? result : ['Diğer'];
+}
+
+function getInstalledExecutable(gameId) {
+  const entry = installedGames[String(gameId)];
+  return typeof entry === 'string' ? entry : String(entry?.executable || '');
+}
+
 function normalizeGame(game) {
+  const category = String(game.category || (Array.isArray(game.categories) ? game.categories.join(', ') : 'Diğer'));
   return {
     id: String(game.id || ''),
     title: String(game.title || 'İsimsiz oyun'),
-    category: String(game.category || 'Diğer'),
+    category,
+    categories: splitCategories(game.categories || category),
     description: String(game.description || ''),
     version: String(game.version || '1.0.0'),
     cover: safeUrl(game.cover || game.cover_url),
@@ -182,7 +200,7 @@ function setView(view) {
 }
 
 function renderFilters() {
-  const categories = ['Tümü', ...new Set(games.map(game => game.category).filter(Boolean))];
+  const categories = ['Tümü', ...new Set(games.flatMap(game => game.categories || splitCategories(game.category)))];
   if (!categories.includes(activeCategory)) activeCategory = 'Tümü';
   filtersElement.innerHTML = categories.map(category =>
     '<button type="button" class="filter' + (category === activeCategory ? ' active' : '') +
@@ -197,7 +215,7 @@ function visibleGames() {
   const query = searchInput.value.trim().toLocaleLowerCase('tr');
   return games.filter(game => {
     const viewMatch = activeView !== 'favorites' || favoriteIds.has(game.id);
-    const categoryMatch = activeCategory === 'Tümü' || game.category === activeCategory;
+    const categoryMatch = activeCategory === 'Tümü' || (game.categories || splitCategories(game.category)).includes(activeCategory);
     const queryMatch = (game.title + ' ' + game.description + ' ' + game.category)
       .toLocaleLowerCase('tr').includes(query);
     return viewMatch && categoryMatch && queryMatch;
@@ -228,29 +246,33 @@ function gameCard(game) {
     : '<div class="cover-placeholder"><span>GZ</span></div>';
   const favorite = favoriteIds.has(game.id);
   const isInstalled = Boolean(installedGames[game.id]);
+  const canLaunch = Boolean(getInstalledExecutable(game.id));
+  const tags = (game.categories || splitCategories(game.category))
+    .map(category => '<span class="category-tag">' + safeText(category) + '</span>').join('');
   const download = game.downloadUrl
     ? '<button type="button" class="button-download" data-action="download" data-id="' +
       safeText(game.id) + '">İndir</button>'
     : '<button type="button" class="button-download" disabled>Bağlantı yok</button>';
-  const launch = isInstalled
+  const launch = canLaunch
     ? '<button type="button" class="button-launch" data-action="launch" data-id="' +
-      safeText(game.id) + '">Başlat</button>'
-    : '';
+      safeText(game.id) + '">Başlat</button>' : '';
+  const uninstall = isInstalled
+    ? '<button type="button" class="danger-button small-danger" data-action="uninstall-game" data-id="' +
+      safeText(game.id) + '">Kaldır</button>' : '';
 
   return '<article class="game-card"><div class="game-cover">' + cover +
-    '<span class="cover-category">' + safeText(game.category) + '</span>' +
+    '<span class="cover-category">' + safeText((game.categories || [])[0] || game.category) + '</span>' +
     '<button type="button" class="favorite-button' + (favorite ? ' selected' : '') +
     '" data-action="favorite" data-id="' + safeText(game.id) + '" aria-label="' +
     (favorite ? 'Favorilerden çıkar' : 'Favorilere ekle') + '">' + (favorite ? '★' : '☆') + '</button></div>' +
     '<div class="game-info"><div class="game-title-row"><h3>' + safeText(game.title) + '</h3>' +
     '<span class="game-version">v' + safeText(game.version) + '</span></div>' +
-    '<p>' + safeText(game.description) + '</p><div class="game-meta"><span>' +
-    safeText(game.size) + '</span><b>' + (isInstalled ? 'Kurulu' : 'Hazır') + '</b></div>' +
-    '<div class="game-actions">' + download + launch +
+    '<div class="game-tags">' + tags + '</div><p>' + safeText(game.description) + '</p>' +
+    '<div class="game-meta"><span>' + safeText(game.size) + '</span><b>' + (isInstalled ? 'Kurulu' : 'Hazır') + '</b></div>' +
+    '<div class="game-actions">' + download + launch + uninstall +
     '<button type="button" class="button-detail" data-action="details" data-id="' +
     safeText(game.id) + '">Detaylar</button></div></div></article>';
 }
-
 function render() {
   renderFavoriteCount();
   renderDownloadCount();
@@ -334,12 +356,13 @@ function closeModal() {
 async function openDetails(game) {
   activeDetailsId = game.id;
   const installed = Boolean(installedGames[game.id]);
+  const canLaunch = Boolean(getInstalledExecutable(game.id));
   openModal(
     '<div class="modal-cover">' +
       (game.cover
         ? '<img class="modal-cover-image" src="' + safeText(game.cover) + '" alt="">'
         : '<div class="modal-cover-placeholder">GZ</div>') +
-      '<span>' + safeText(game.category) + '</span></div>' +
+      '<div class="modal-category-tags">' + (game.categories || splitCategories(game.category)).map(category => '<span class="category-tag">' + safeText(category) + '</span>').join('') + '</div></div>' +
     '<div class="modal-body"><span class="eyebrow">OYUN DETAYI</span>' +
       '<h2 id="modal-title">' + safeText(game.title) + '</h2>' +
       '<p class="modal-description">' + safeText(game.description) + '</p>' +
@@ -349,8 +372,10 @@ async function openDetails(game) {
       '<div class="modal-actions">' +
         (game.downloadUrl ? '<button type="button" class="primary" data-action="download" data-id="' +
           safeText(game.id) + '">İndir</button>' : '') +
-        (installed ? '<button type="button" class="button-launch" data-action="launch" data-id="' +
+        (canLaunch ? '<button type="button" class="button-launch" data-action="launch" data-id="' +
           safeText(game.id) + '">Başlat</button>' : '') +
+        (installed ? '<button type="button" class="danger-button" data-action="uninstall-game" data-id="' +
+          safeText(game.id) + '">Oyunu kaldır</button>' : '') +
         '<button type="button" class="button-detail" data-action="choose-exe" data-id="' +
           safeText(game.id) + '">Başlatma dosyasını seç</button>' +
         '<button type="button" class="button-detail" data-action="favorite" data-id="' +
@@ -437,24 +462,29 @@ function renderAdmin() {
   const options = games.map(game =>
     '<option value="' + safeText(game.id) + '">' + safeText(game.title) + '</option>'
   ).join('');
+  const categoryOptions = CATEGORY_CHOICES.map(category =>
+    '<label class="category-option"><input type="checkbox" name="categoryItems" value="' + safeText(category) + '"><span>' + safeText(category) + '</span></label>'
+  ).join('');
 
   adminPanel.innerHTML =
-    '<div class="admin-local-note">Bu katalog Supabase bulut veritabanında saklanır; yaptığın değişiklikler tüm GameZone kullanıcılarına yansır.</div>' +
+    '<div class="admin-local-note">Bir oyun için birden fazla kategori seçebilirsin. Her biri katalogda ayrı etiket olarak görünür.</div>' +
     '<div class="admin-layout">' +
       '<section class="admin-card"><div class="admin-heading"><span class="eyebrow">KATALOG</span><h3>Oyun ekle veya düzenle</h3></div>' +
       '<form id="game-form" class="admin-form">' +
         '<input type="hidden" name="id">' +
         '<label>Oyun adı<input name="title" required maxlength="120" placeholder="Oyun adı"></label>' +
-        '<div class="form-grid"><label>Kategori<input name="category" required placeholder="Aksiyon"></label>' +
-        '<label>Sürüm<input name="version" required value="1.0.0"></label></div>' +
+        '<fieldset class="category-picker"><legend>Kategoriler</legend><div class="category-options">' + categoryOptions + '</div></fieldset>' +
+        '<label>Ek kategoriler<input name="customCategories" maxlength="180" placeholder="Örn. Soulslike, Hikâye, PvE"></label>' +
+        '<label>Sürüm<input name="version" required value="1.0.0"></label>' +
         '<label>Açıklama<textarea name="description" rows="3" placeholder="Kısa oyun açıklaması"></textarea></label>' +
         '<label>Kapak görseli bağlantısı<input name="coverUrl" type="url" placeholder="https://..."></label>' +
         '<label>İndirme bağlantısı (Google Drive / MediaFire paylaşım linki de olur)<input name="downloadUrl" type="url" placeholder="https://drive.google.com/file/d/... veya https://www.mediafire.com/file/..."></label>' +
-        '<div class="form-grid"><label>Dosya adı<input name="fileName" placeholder="game.zip"></label>' +
-        '<label>Paket türü<select name="packageType"><option value="zip">ZIP arşivi</option>' +
-        '<option value="installer">EXE / MSI yükleyici</option><option value="portable">Taşınabilir</option></select></label></div>' +
-        '<div class="form-grid"><label>Dosya boyutu (byte)<input name="fileSizeBytes" type="number" min="0" value="0"></label>' +
-        '<label>SHA-256 (isteğe bağlı)<input name="sha256" maxlength="64" placeholder="64 karakter"></label></div>' +
+        '<div class="form-grid"><label>Dosya adı (isteğe bağlı)<input name="fileName" placeholder="Boşsa dosya adına otomatik uzantı eklenir"></label>' +
+        '<label>Paket türü<select name="packageType" required><option value="" selected disabled>Paket türünü seç</option><option value="zip">ZIP arşivi</option>' +
+        '<option value="installer">EXE / MSI yükleyici</option><option value="portable">Taşınabilir ZIP</option></select></label></div>' +
+        '<div class="form-grid"><label>Dosya boyutu<input name="fileSizeValue" type="number" min="0" step="any" value="0"></label>' +
+        '<label>Birim<select name="fileSizeUnit"><option value="MB">MB</option><option value="GB">GB</option></select></label></div>' +
+        '<label>SHA-256 (isteğe bağlı)<input name="sha256" maxlength="64" placeholder="64 karakter"></label>' +
         '<label class="check-label"><input type="checkbox" name="isPublished" checked> Katalogda yayınla</label>' +
         '<div class="form-actions"><button type="button" class="primary" data-action="save-game">Kaydet</button>' +
         '<button type="reset" class="button-detail" id="game-reset">Temizle</button></div>' +
@@ -463,21 +493,21 @@ function renderAdmin() {
       '<form id="update-form" class="admin-form">' +
         '<label>Oyun<select name="gameId" required><option value="">Oyun seç</option>' + options + '</select></label>' +
         '<div class="form-grid"><label>Yama sürümü<input name="version" required placeholder="1.0.1"></label>' +
-        '<label>Paket türü<select name="packageType"><option value="zip">ZIP</option>' +
-        '<option value="installer">EXE / MSI</option><option value="portable">Taşınabilir</option></select></label></div>' +
+        '<label>Paket türü<select name="packageType" required><option value="" selected disabled>Paket türünü seç</option><option value="zip">ZIP</option>' +
+        '<option value="installer">EXE / MSI</option><option value="portable">Taşınabilir ZIP</option></select></label></div>' +
         '<label>Yama indirme bağlantısı<input name="downloadUrl" type="url" required placeholder="https://..."></label>' +
-        '<div class="form-grid"><label>Dosya adı<input name="fileName" placeholder="patch.zip"></label>' +
-        '<label>Boyut (byte)<input name="fileSizeBytes" type="number" min="0" value="0"></label></div>' +
+        '<div class="form-grid"><label>Dosya adı<input name="fileName" placeholder="İsteğe bağlı"></label>' +
+        '<label>Boyut<input name="fileSizeValue" type="number" min="0" step="any" value="0"></label>' +
+        '<label>Birim<select name="fileSizeUnit"><option value="MB">MB</option><option value="GB">GB</option></select></label></div>' +
         '<label>SHA-256<input name="sha256" maxlength="64" placeholder="İsteğe bağlı"></label>' +
         '<label>Sürüm notları<textarea name="releaseNotes" rows="3" placeholder="Bu yamadaki değişiklikler"></textarea></label>' +
         '<label class="check-label"><input type="checkbox" name="isMandatory"> Zorunlu güncelleme</label>' +
         '<button type="submit" class="primary">Yamayı yayınla</button>' +
       '</form></section></div>' +
-      '<section class="admin-card admin-game-list"><div class="admin-heading"><span class="eyebrow">KAYITLAR</span>' +
-      '<h3>Mevcut oyunlar</h3></div>' +
+      '<section class="admin-card admin-game-list"><div class="admin-heading"><span class="eyebrow">KAYITLAR</span><h3>Mevcut oyunlar</h3></div>' +
       (games.length ? games.map(game =>
         '<div class="admin-game-row"><div><b>' + safeText(game.title) + '</b><small>v' +
-        safeText(game.version) + ' · ' + safeText(game.category) + ' · ' +
+        safeText(game.version) + ' · ' + safeText((game.categories || splitCategories(game.category)).join(' · ')) + ' · ' +
         (game.isPublished ? 'Yayında' : 'Taslak') + '</small></div><div>' +
         '<button type="button" class="button-detail" data-action="edit-game" data-id="' + safeText(game.id) + '">Düzenle</button>' +
         '<button type="button" class="danger-button" data-action="delete-game" data-id="' + safeText(game.id) + '">Sil</button></div></div>'
@@ -552,6 +582,15 @@ function formValues(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
+function formSizeBytes(values) {
+  const amount = Number(values.fileSizeValue);
+  if (!Number.isFinite(amount) || amount < 0) throw new Error('Dosya boyutu geçerli değil.');
+  const multiplier = values.fileSizeUnit === 'GB' ? 1024 ** 3 : 1024 ** 2;
+  const bytes = Math.round(amount * multiplier);
+  if (!Number.isSafeInteger(bytes)) throw new Error('Dosya boyutu çok büyük.');
+  return bytes;
+}
+
 async function refreshAdminView() {
   await loadGames();
   if (activeView === 'admin') renderAdmin();
@@ -623,14 +662,25 @@ async function handleAdminForm(form) {
     const formType = form.getAttribute('id');
   if (formType === 'game-form') {
       // FormData only includes checked checkboxes; unchecked boxes are false.
+      const selected = [...form.querySelectorAll('input[name="categoryItems"]:checked')].map(input => input.value);
+      const custom = String(values.customCategories || '').split(/[;,]/).map(item => item.trim()).filter(Boolean);
+      const categories = [...new Set([...selected, ...custom])];
+      values.category = categories.join(', ');
+      if (!values.category || values.category.length > 300) throw new Error('En az bir kategori seç; toplam uzunluk 300 karakteri aşmamalı.');
       values.isPublished = Object.prototype.hasOwnProperty.call(values, 'isPublished');
-      values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
+      values.fileSizeBytes = formSizeBytes(values);
+      delete values.categoryItems;
+      delete values.customCategories;
+      delete values.fileSizeValue;
+      delete values.fileSizeUnit;
       await window.gamezone.saveGame(values);
       showToast('Oyun kaydedildi.');
     } else if (formType === 'update-form') {
       // Avoid brittle DOM lookups: read the checkbox state from submitted form data.
       values.isMandatory = Object.prototype.hasOwnProperty.call(values, 'isMandatory');
-      values.fileSizeBytes = Number(values.fileSizeBytes) || 0;
+      values.fileSizeBytes = formSizeBytes(values);
+      delete values.fileSizeValue;
+      delete values.fileSizeUnit;
       await window.gamezone.publishUpdate(values);
       showToast('Yama kaydedildi.');
       form.reset();
@@ -651,14 +701,23 @@ function editGame(id) {
   if (!game || !form) return;
   form.elements.id.value = game.id;
   form.elements.title.value = game.title;
-  form.elements.category.value = game.category;
+  const remainingCategories = new Set(game.categories || splitCategories(game.category));
+  form.querySelectorAll('input[name="categoryItems"]').forEach(input => {
+    input.checked = remainingCategories.has(input.value);
+    remainingCategories.delete(input.value);
+  });
+  form.elements.customCategories.value = [...remainingCategories].join(', ');
   form.elements.version.value = game.version;
   form.elements.description.value = game.description;
   form.elements.coverUrl.value = game.cover;
   form.elements.downloadUrl.value = game.downloadUrl;
   form.elements.fileName.value = game.fileName;
   form.elements.packageType.value = game.packageType;
-  form.elements.fileSizeBytes.value = String(game.sizeBytes || 0);
+  const sizeUnit = game.sizeBytes >= 1024 ** 3 ? 'GB' : 'MB';
+  form.elements.fileSizeUnit.value = sizeUnit;
+  form.elements.fileSizeValue.value = game.sizeBytes
+    ? String(Number((game.sizeBytes / (sizeUnit === 'GB' ? 1024 ** 3 : 1024 ** 2)).toFixed(2)))
+    : '0';
   form.elements.sha256.value = game.sha256;
   const publishedField = form.querySelector('[name="isPublished"]');
   if (publishedField) publishedField.checked = game.isPublished;
@@ -707,10 +766,17 @@ async function performAction(button) {
     }
     return;
   }
-  if (action === 'pause-download') await window.gamezone.pauseDownload(id);
-  else if (action === 'resume-download') await window.gamezone.resumeDownload(id);
-  else if (action === 'cancel-download') await window.gamezone.cancelDownload(id);
-  else if (action === 'clear-finished') await window.gamezone.clearFinishedDownloads();
+  if (action === 'pause-download' || action === 'resume-download' || action === 'cancel-download') {
+    const result = action === 'pause-download'
+      ? await window.gamezone.pauseDownload(id)
+      : action === 'resume-download'
+        ? await window.gamezone.resumeDownload(id)
+        : await window.gamezone.cancelDownload(id);
+    await refreshDownloads();
+    if (result) showToast(action === 'pause-download' ? 'İndirme duraklatıldı.'
+      : action === 'resume-download' ? 'İndirme devam ettiriliyor.' : 'İndirme iptal edildi.');
+    return;
+  } else if (action === 'clear-finished') await window.gamezone.clearFinishedDownloads();
   else if (action === 'open-folder') await window.gamezone.openDownloadFolder(id);
   else if (action === 'install-download') {
     try {
@@ -727,6 +793,21 @@ async function performAction(button) {
       showToast('Oyun başlatıldı.');
     } catch (error) {
       showToast(error.message || 'Oyun başlatılamadı.', true);
+    }
+  } else if (action === 'uninstall-game') {
+    try {
+      const removed = await window.gamezone.uninstallGame(id);
+      if (removed) {
+        await refreshInstalledGames();
+        render();
+        if (!modal.classList.contains('hidden')) {
+          const game = games.find(item => item.id === id);
+          if (game) await openDetails(game);
+        }
+        showToast('Oyun kaldırıldı.');
+      }
+    } catch (error) {
+      showToast(error.message || 'Oyun kaldırılamadı.', true);
     }
   } else if (action === 'choose-exe') {
     try {
@@ -816,6 +897,26 @@ document.addEventListener('submit', async event => {
     await handleAdminForm(form);
   }
 });
+
+function setSeasonTheme(season, persist = true) {
+  const selected = season === 'summer' ? 'summer' : 'winter';
+  document.body.dataset.season = selected;
+  document.querySelectorAll('[data-season-choice]').forEach(button => {
+    const active = button.dataset.seasonChoice === selected;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  if (persist) {
+    try { localStorage.setItem('gamezone:season', selected); } catch {}
+}
+}
+
+document.querySelectorAll('[data-season-choice]').forEach(button => {
+  button.addEventListener('click', () => setSeasonTheme(button.dataset.seasonChoice));
+});
+let savedSeason = 'winter';
+try { savedSeason = localStorage.getItem('gamezone:season') || 'winter'; } catch {}
+setSeasonTheme(savedSeason, false);
 
 searchInput.addEventListener('input', render);
 document.getElementById('browse-games').addEventListener('click', () => setView('library'));
