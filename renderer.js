@@ -571,8 +571,8 @@ async function handleProfileSubmit(form) {
 
 async function handleMemberAuthSubmit(form) {
   const values = formValues(form);
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
+  const button = form.querySelector('button[type="submit"], button[data-action="save-game"]');
+  if (button) button.disabled = true;
   try {
     if (form.id === 'member-login-form') {
       await window.gamezone.loginMember(values);
@@ -636,7 +636,7 @@ async function handleAdminForm(form) {
   } catch (error) {
     showToast(error.message || 'Yönetim işlemi başarısız.', true);
   } finally {
-    if (button.isConnected) button.disabled = false;
+    if (button?.isConnected) button.disabled = false;
   }
 }
 
