@@ -1,7 +1,7 @@
 name: GameZone Windows Build
 on:
   push:
-    branches: [main]
+    branches: [main, feature/supabase-cloud]
     paths-ignore:
       - "README.md"
       - "package-lock.json"
