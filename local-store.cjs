@@ -42,10 +42,11 @@ function makeSlug(value) {
 }
 
 function publicFounder(founder) {
+  const configured = Boolean(founder?.username && founder?.salt && founder?.hash);
   return {
-    configured: Boolean(founder),
-    authenticated: Boolean(founder?.authenticated),
-    username: founder?.authenticated ? founder.username : null
+    configured,
+    authenticated: configured && Boolean(founder?.authenticated),
+    username: configured && founder?.authenticated ? founder.username : null
   };
 }
 
