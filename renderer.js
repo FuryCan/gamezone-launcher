@@ -1249,7 +1249,7 @@ function setUpdateBanner(message, label, callback, isError = false) {
 
 function friendlyUpdateError(message) {
   const detail = String(message || '').toLowerCase();
-  if (detail.includes('latest.yml') || /\\b404\\b/.test(detail)) {
+  if (detail.includes('latest.yml') || detail.includes('404')) {
     return 'Güncelleme bilgisi henüz GitHub Release içinde bulunamadı. Mevcut sürümünü kullanmaya devam edebilirsin.';
   }
   return 'Güncelleme kontrol edilemedi. İnternet bağlantını kontrol edip yeniden dene.';
