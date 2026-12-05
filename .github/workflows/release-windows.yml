@@ -1,8 +1,7 @@
 name: GameZone Publish Release
 on:
-  push:
-    tags:
-      - "v*.*.*"
+  release:
+    types: [published]
 permissions:
   contents: write
 concurrency:

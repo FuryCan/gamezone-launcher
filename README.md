@@ -5,9 +5,9 @@ Windows 10/11 (64-bit) için geliştirilen GameZone masaüstü oyun kütüphanes
 [![Windows Build](https://github.com/FuryCan/gamezone-launcher/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/FuryCan/gamezone-launcher/actions/workflows/build-windows.yml)
 [![CodeQL](https://github.com/FuryCan/gamezone-launcher/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/FuryCan/gamezone-launcher/actions/workflows/codeql.yml)
 ![Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2876c7)
-![Version](https://img.shields.io/badge/version-0.6.1-5865F2)
+![Version](https://img.shields.io/badge/version-0.6.2-5865F2)
 
-> **Proje durumu:** 0.6.1 GitHub Release olarak yayımlandı. 0.6.2 sürümü, otomatik güncelleme metadata kontrolü eklenerek hazırlanıyor.
+> **Proje durumu:** 0.6.2 sürümü `main` dalında ve GitHub Release olarak yayımlanmaya hazır. Release yayımlandığında Windows kurulum dosyası ve electron-updater metadata dosyaları Actions tarafından eklenecek.
 
 ## Özellikler
 
@@ -105,16 +105,11 @@ Kalıcı GitHub Release yayımlamak için:
 
 1. Değişiklikleri `main` dalına birleştir.
 2. `package.json` sürümünün yayımlamak istediğin sürüm olduğundan emin ol.
-3. Sürümle eşleşen tag'i gönder. 0.6.2 sürümünü yayımlarken:
+3. [Yeni GitHub Release oluştur](https://github.com/FuryCan/gamezone-launcher/releases/new).
+4. Tag alanına sürümle eşleşen etiketi gir. 0.6.2 için `v0.6.2`; hedef olarak `main` seç.
+5. Release başlığını `GameZone Launcher 0.6.2` yap ve Release'i yayımla.
 
-   ```bash
-   git checkout main
-   git pull
-   git tag v0.6.2
-   git push origin v0.6.2
-   ```
-
-4. `.github/workflows/release-windows.yml` otomatik olarak kontrolleri ve Windows derlemesini yapar; EXE ve electron-updater metadata dosyalarını GitHub Release'e yükler.
+Release yayımlandığında `.github/workflows/release-windows.yml` otomatik olarak kontrolleri, Windows derlemesini ve yayımlamayı yapar. EXE yanında `latest.yml` ve `.blockmap` gibi electron-updater metadata dosyaları da Release'e eklenir. Workflow ayrıca `latest.yml` dosyasının mevcut sürüm kurulumunu işaret ettiğini doğrular.
 
 Tag, `package.json` içindeki sürümle birebir eşleşmelidir. Aynı sürüm numarasıyla farklı bir build yayımlamak yerine sürüm numarasını artır.
 
