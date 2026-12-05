@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const normalizeDownloadParts = require('./game-parts.cjs');
 
 const DEFAULT_PROFILE = {
   kind: 'guest',
@@ -221,6 +222,10 @@ class LocalStore {
 
     const cover = optionalHttps(input?.coverUrl, 'Kapak görseli');
     const downloadUrl = optionalHttps(input?.downloadUrl, 'İndirme bağlantısı');
+    const parts = normalizeDownloadParts(input?.parts || []);
+    if (!downloadUrl && parts.length === 0) {
+      throw new Error('Doğrudan indirme bağlantısı veya en az iki oyun parçası eklemelisin.');
+    }
     const sha256 = safeText(input?.sha256, 64).toLowerCase();
     if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
       throw new Error('SHA-256 64 karakterlik hex değer olmalı.');
@@ -238,6 +243,7 @@ class LocalStore {
       version,
       cover,
       downloadUrl,
+      parts,
       fileName: safeText(input.fileName, 180),
       sha256,
       sizeBytes: safeInteger(input.fileSizeBytes),

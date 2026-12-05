@@ -95,6 +95,7 @@ function normalizeGame(game) {
     size: String(game.size || formatBytes(game.sizeBytes || game.file_size_bytes)),
     sizeBytes: Number(game.sizeBytes || game.file_size_bytes) || 0,
     packageType: String(game.packageType || game.package_type || 'zip'),
+    parts: Array.isArray(game.parts) ? game.parts : Array.isArray(game.download_parts) ? game.download_parts : [],
     status: String(game.status || 'available'),
     isPublished: Boolean(game.isPublished ?? game.is_published ?? true),
     sortOrder: Number(game.sortOrder ?? game.sort_order) || 0
@@ -271,9 +272,10 @@ function gameCard(game) {
   const canLaunch = Boolean(getInstalledExecutable(game.id));
   const tags = (game.categories || splitCategories(game.category))
     .map(category => '<span class="category-tag">' + safeText(category) + '</span>').join('');
-  const download = game.downloadUrl
+  const hasParts = Array.isArray(game.parts) && game.parts.length >= 2;
+  const download = (hasParts || game.downloadUrl)
     ? '<button type="button" class="button-download" data-action="download" data-id="' +
-      safeText(game.id) + '">İndir</button>'
+      safeText(game.id) + '">' + (hasParts ? 'Parçaları indir (' + game.parts.length + ')' : 'İndir') + '</button>'
     : '<button type="button" class="button-download" disabled>Bağlantı yok</button>';
   const launch = canLaunch
     ? '<button type="button" class="button-launch" data-action="launch" data-id="' +
@@ -289,7 +291,9 @@ function gameCard(game) {
     (favorite ? 'Favorilerden çıkar' : 'Favorilere ekle') + '">' + (favorite ? '★' : '☆') + '</button></div>' +
     '<div class="game-info"><div class="game-title-row"><h3>' + safeText(game.title) + '</h3>' +
     '<span class="game-version">v' + safeText(game.version) + '</span></div>' +
-    '<div class="game-tags">' + tags + '</div><p>' + safeText(game.description) + '</p>' +
+    '<div class="game-tags">' + tags +
+    (hasParts ? '<span class="multipart-tag">' + game.parts.length + ' parça</span>' : '') +
+    '</div><p>' + safeText(game.description) + '</p>' +
     '<div class="game-meta"><span>' + safeText(game.size) + '</span><b>' + (isInstalled ? 'Kurulu' : 'Hazır') + '</b></div>' +
     '<div class="game-playtime"><span>Toplam oynama</span><b>' + safeText(formatPlaytime(playtimeByGame[game.id]?.totalMs || 0)) + '</b></div>' +
     '<div class="game-actions">' + download + launch + uninstall +
@@ -346,6 +350,10 @@ async function toggleFavorite(game) {
 }
 
 async function enqueueGame(game, update = null) {
+  if (!update && Array.isArray(game.parts) && game.parts.length >= 2) {
+    await enqueueGameParts(game);
+    return;
+  }
   const source = update || game;
   const url = safeUrl(source.downloadUrl || source.download_url);
   if (!url) {
@@ -368,6 +376,67 @@ async function enqueueGame(game, update = null) {
   } catch (error) {
     showToast(error.message || 'İndirme kuyruğa eklenemedi.', true);
   }
+}
+
+async function enqueueGamePart(game, part, index, closeAfter = true) {
+  const url = safeUrl(part?.url);
+  const fileName = String(part?.fileName || part?.file_name || '').trim();
+  if (!url || !fileName) throw new Error('Parça indirme bağlantısı veya dosya adı eksik.');
+  await window.gamezone.addDownload({
+    gameId: game.id,
+    title: game.title + ' · ' + String(part.name || ('Parça ' + (index + 1))),
+    url,
+    fileName,
+    sha256: part.sha256 || '',
+    packageType: 'portable'
+  });
+  if (closeAfter) {
+    closeModal();
+    setView('downloads');
+    await refreshDownloads();
+  }
+}
+
+async function enqueueGameParts(game) {
+  const parts = Array.isArray(game.parts) ? game.parts : [];
+  if (parts.length < 2) {
+    showToast('Bu oyunun parça listesi eksik.', true);
+    return;
+  }
+  let queued = 0;
+  try {
+    for (let index = 0; index < parts.length; index += 1) {
+      await enqueueGamePart(game, parts[index], index, false);
+      queued += 1;
+    }
+    showToast(queued + ' oyun parçası indirme kuyruğuna eklendi.');
+    closeModal();
+    setView('downloads');
+    await refreshDownloads();
+  } catch (error) {
+    showToast(queued + ' parça kuyruğa eklendi. ' + (error.message || 'Sonraki parça eklenemedi.'), true);
+    if (queued) {
+      closeModal();
+      setView('downloads');
+      await refreshDownloads();
+    }
+  }
+}
+
+function renderGameParts(game) {
+  const parts = Array.isArray(game.parts) ? game.parts : [];
+  if (parts.length < 2) return '';
+  return '<section class="game-parts"><div class="parts-heading"><div><b>Çok parçalı oyun paketi</b>' +
+    '<small>' + parts.length + ' ayrı dosya · Tüm parçaları aynı klasöre indir</small></div>' +
+    '<button type="button" class="button-download" data-action="download-all-parts" data-id="' +
+    safeText(game.id) + '">Tüm parçaları indir</button></div>' +
+    '<div class="parts-list">' + parts.map((part, index) =>
+      '<div class="game-part-row"><div class="part-index">' + String(index + 1).padStart(2, '0') + '</div>' +
+      '<div class="part-copy"><b>' + safeText(part.name || ('Parça ' + (index + 1))) + '</b>' +
+      '<small>' + safeText(part.fileName || part.file_name || '') + '</small></div>' +
+      '<button type="button" class="button-detail part-download" data-action="download-part" data-id="' +
+      safeText(game.id) + '" data-part-index="' + index + '">İndir</button></div>'
+    ).join('') + '</div><p class="parts-note">Parça dosyaları ayrı ayrı iner. İndirme tamamlandığında tüm parçaları aynı klasörde tut ve arşivi ilk parçadan aç.</p></section>';
 }
 
 function openModal(content, wide = false) {
@@ -402,7 +471,7 @@ async function openDetails(game) {
       '<div><small>DURUM</small><b>' + (installed ? 'Kurulu' : 'Kurulu değil') + '</b></div>' +
       '<div><small>TOPLAM OYNAMA</small><b>' + safeText(formatPlaytime(playtimeByGame[game.id]?.totalMs || 0)) + '</b></div></div>' +
       '<div class="modal-actions">' +
-        (game.downloadUrl ? '<button type="button" class="primary" data-action="download" data-id="' +
+        (game.downloadUrl && !(Array.isArray(game.parts) && game.parts.length >= 2) ? '<button type="button" class="primary" data-action="download" data-id="' +
           safeText(game.id) + '">İndir</button>' : '') +
         (canLaunch ? '<button type="button" class="button-launch" data-action="launch" data-id="' +
           safeText(game.id) + '">Başlat</button>' : '') +
@@ -412,7 +481,8 @@ async function openDetails(game) {
           safeText(game.id) + '">Başlatma dosyasını seç</button>' +
         '<button type="button" class="button-detail" data-action="favorite" data-id="' +
           safeText(game.id) + '">' + (favoriteIds.has(game.id) ? '★ Favorilerde' : '☆ Favorilere ekle') + '</button>' +
-      '</div><div id="game-updates" class="game-updates"><p>Yama bilgileri kontrol ediliyor…</p></div></div>'
+      '</div>' + renderGameParts(game) +
+      '<div id="game-updates" class="game-updates"><p>Yama bilgileri kontrol ediliyor…</p></div></div>'
   );
 
   try {
@@ -585,6 +655,8 @@ function renderSettings() {
         '<p>İndirme motoru ana süreçte çalışır; pencere arka plana geçtiğinde indirme durdurulmaz.</p>' +
         '<label class="setting-toggle"><input id="background-low-power" type="checkbox"' +
           (launcherSettings.backgroundLowPower ? ' checked' : '') + '><span><b>Arka planda kaynak tasarrufu</b><small>Pencere odakta değilken arayüz çizim ve zamanlayıcılarını sınırla. İndirme süreci devam eder.</small></span></label>' +
+        '<label class="setting-toggle"><input id="minimize-to-tray" type="checkbox"' +
+          (launcherSettings.minimizeToTray ? ' checked' : '') + '><span><b>Sistem tepsisine küçült</b><small>Küçült veya kapat düğmesine bastığında GameZone görev çubuğu yerine sistem tepsisinde çalışmaya devam etsin.</small></span></label>' +
         '<button type="button" class="primary settings-save" data-action="save-settings">Ayarları kaydet</button>' +
       '</section>' +
       '<section class="setting-card"><span class="eyebrow">OYUN İSTATİSTİKLERİ</span><h3>Oynama süresi</h3>' +
@@ -629,7 +701,9 @@ function renderAdmin() {
         '<label>Sürüm<input name="version" required value="1.0.0"></label>' +
         '<label>Açıklama<textarea name="description" rows="3" placeholder="Kısa oyun açıklaması"></textarea></label>' +
         '<label>Kapak görseli bağlantısı<input name="coverUrl" type="url" placeholder="https://..."></label>' +
-        '<label>İndirme bağlantısı (Google Drive / MediaFire paylaşım linki de olur)<input name="downloadUrl" type="url" placeholder="https://drive.google.com/file/d/... veya https://www.mediafire.com/file/..."></label>' +
+        '<label>İndirme bağlantısı (Google Drive / MediaFire paylaşım linki de olur; parçalı paket değilse)<input name="downloadUrl" type="url" placeholder="https://drive.google.com/file/d/... veya https://www.mediafire.com/file/..."></label>' +
+        '<label class="check-label"><input type="checkbox" name="hasParts"> Çok parçalı oyun paketi ekle</label>' +
+        '<label class="parts-editor-label">Oyun parçaları<textarea name="partsText" rows="5" placeholder="Parça 1 | https://... | Oyun.part1.rar&#10;Parça 2 | https://... | Oyun.part2.rar"></textarea><small>Her satıra bir parça yaz: Parça adı | HTTPS indirme bağlantısı | dosya adı. 2–20 parça ekleyebilirsin.</small></label>' +
         '<div class="form-grid"><label>Dosya adı (isteğe bağlı)<input name="fileName" placeholder="Boşsa dosya adına otomatik uzantı eklenir"></label>' +
         '<label>Paket türü<select name="packageType" required><option value="" selected disabled>Paket türünü seç</option><option value="zip">ZIP arşivi</option>' +
         '<option value="installer">EXE / MSI yükleyici</option><option value="portable">Taşınabilir ZIP</option></select></label></div>' +
@@ -733,6 +807,21 @@ function formValues(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
+function parseGamePartsText(text, enabled) {
+  if (!enabled) return [];
+  const lines = String(text || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length < 2 || lines.length > 20) throw new Error('Çok parçalı paket için 2–20 parça satırı girmelisin.');
+  return lines.map((line, index) => {
+    const fields = line.split('|').map(field => field.trim());
+    if (fields.length !== 3 || !fields.every(Boolean)) {
+      throw new Error('Parça ' + (index + 1) + ' biçimi hatalı. Örnek: Parça 1 | https://... | oyun.part1.rar');
+    }
+    const url = safeUrl(fields[1]);
+    if (!url) throw new Error('Parça ' + (index + 1) + ' HTTPS bağlantısı geçerli değil.');
+    return { name: fields[0], url, fileName: fields[2] };
+  });
+}
+
 function formSizeBytes(values) {
   const amount = Number(values.fileSizeValue);
   if (!Number.isFinite(amount) || amount < 0) throw new Error('Dosya boyutu geçerli değil.');
@@ -819,9 +908,15 @@ async function handleAdminForm(form) {
       values.category = categories.join(', ');
       if (!values.category || values.category.length > 300) throw new Error('En az bir kategori seç; toplam uzunluk 300 karakteri aşmamalı.');
       values.isPublished = Object.prototype.hasOwnProperty.call(values, 'isPublished');
+      values.parts = parseGamePartsText(values.partsText, Object.prototype.hasOwnProperty.call(values, 'hasParts'));
+      if (!values.downloadUrl && values.parts.length === 0) {
+        throw new Error('Doğrudan indirme bağlantısı veya çok parçalı paket eklemelisin.');
+      }
       values.fileSizeBytes = formSizeBytes(values);
       delete values.categoryItems;
       delete values.customCategories;
+      delete values.hasParts;
+      delete values.partsText;
       delete values.fileSizeValue;
       delete values.fileSizeUnit;
       await window.gamezone.saveGame(values);
@@ -862,6 +957,10 @@ function editGame(id) {
   form.elements.description.value = game.description;
   form.elements.coverUrl.value = game.cover;
   form.elements.downloadUrl.value = game.downloadUrl;
+  form.elements.hasParts.checked = Array.isArray(game.parts) && game.parts.length >= 2;
+  form.elements.partsText.value = (game.parts || []).map(part =>
+    [part.name, part.url, part.fileName || part.file_name || ''].join(' | ')
+  ).join('\n');
   form.elements.fileName.value = game.fileName;
   form.elements.packageType.value = game.packageType;
   const sizeUnit = game.sizeBytes >= 1024 ** 3 ? 'GB' : 'MB';
@@ -896,7 +995,8 @@ async function performAction(button) {
   if (action === 'save-settings') {
     const maxConcurrentDownloads = Number(document.getElementById('max-concurrent-downloads')?.value);
     const backgroundLowPower = Boolean(document.getElementById('background-low-power')?.checked);
-    launcherSettings = await window.gamezone.saveSettings({ maxConcurrentDownloads, backgroundLowPower });
+    const minimizeToTray = Boolean(document.getElementById('minimize-to-tray')?.checked);
+    launcherSettings = await window.gamezone.saveSettings({ maxConcurrentDownloads, backgroundLowPower, minimizeToTray });
     renderSettings();
     showToast('Launcher ayarları kaydedildi.');
     return;
@@ -922,6 +1022,21 @@ async function performAction(button) {
   if (action === 'download') {
     const game = games.find(item => item.id === id);
     if (game) await enqueueGame(game);
+    return;
+  }
+  if (action === 'download-all-parts') {
+    const game = games.find(item => item.id === id);
+    if (game) await enqueueGameParts(game);
+    return;
+  }
+  if (action === 'download-part') {
+    const game = games.find(item => item.id === id);
+    const partIndex = Number(button.dataset.partIndex);
+    const part = game?.parts?.[partIndex];
+    if (game && part) {
+      await enqueueGamePart(game, part, partIndex, true);
+      showToast('Oyun parçası kuyruğa eklendi.');
+    }
     return;
   }
   if (action === 'download-update') {
@@ -1083,6 +1198,27 @@ function setThemeForAccount(theme, persist = true) {
 }
 
 applyStoredTheme();
+
+function initializeSnowfall() {
+  const layer = document.getElementById('snow-layer');
+  if (!layer) return;
+  const flakes = ['❄', '❅', '❆', '·'];
+  const fragment = document.createDocumentFragment();
+  for (let index = 0; index < 34; index += 1) {
+    const flake = document.createElement('span');
+    flake.className = 'snowflake';
+    flake.textContent = flakes[index % flakes.length];
+    flake.style.left = (Math.random() * 100).toFixed(2) + '%';
+    flake.style.animationDuration = (9 + Math.random() * 15).toFixed(2) + 's';
+    flake.style.animationDelay = (-Math.random() * 20).toFixed(2) + 's';
+    flake.style.fontSize = (7 + Math.random() * 10).toFixed(1) + 'px';
+    flake.style.setProperty('--snow-drift', ((Math.random() - 0.5) * 90).toFixed(0) + 'px');
+    fragment.appendChild(flake);
+  }
+  layer.replaceChildren(fragment);
+}
+
+initializeSnowfall();
 
 searchInput.addEventListener('input', render);
 document.getElementById('browse-games').addEventListener('click', () => setView('library'));

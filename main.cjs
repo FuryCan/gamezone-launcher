@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage, session, Tray, Menu, nativeImage } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { spawn, execFile } = require('node:child_process');
@@ -13,6 +13,8 @@ const LocalStore = require('./local-store.cjs');
 const CloudStore = require('./cloud-store.cjs');
 
 let win;
+let tray = null;
+let isQuitting = false;
 let downloadManager;
 let localStore;
 let cloudStore;
@@ -20,7 +22,7 @@ let installedGamesPath;
 let downloadFolderSettingsPath;
 let settingsPath;
 let playtimePath;
-let settings = { maxConcurrentDownloads: 3, backgroundLowPower: true };
+let settings = { maxConcurrentDownloads: 3, backgroundLowPower: true, minimizeToTray: false };
 let playtimeData = { games: {} };
 const playtimeChildren = new Map();
 let playtimeTimer = null;
@@ -58,6 +60,70 @@ function sendToWindow(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
+function showMainWindow() {
+  if (!win || win.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
+  win.focus();
+}
+
+function syncTray() {
+  if (!settings.minimizeToTray) {
+    if (tray) tray.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+
+  const iconPath = path.join(__dirname, 'assets', 'gamezone.ico');
+  const icon = nativeImage.createFromPath(iconPath);
+  if (icon.isEmpty()) throw new Error('Sistem tepsisi simgesi yüklenemedi.');
+
+  tray = new Tray(icon);
+  tray.setToolTip('GameZone Launcher');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'GameZone Launcher\'ı aç', click: showMainWindow },
+    { type: 'separator' },
+    {
+      label: 'Çıkış',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ]));
+  tray.on('double-click', showMainWindow);
+  tray.on('click', showMainWindow);
+}
+
+async function focusGameWindow(pid) {
+  const targetPid = Number(pid);
+  if (process.platform !== 'win32' || !Number.isSafeInteger(targetPid) || targetPid <= 0) return false;
+
+  // AppActivate waits for the GUI window; the numeric PID is the only interpolated value.
+  const script = [
+    '$targetPid = ' + targetPid,
+    '$shell = New-Object -ComObject WScript.Shell',
+    'for ($attempt = 0; $attempt -lt 20; $attempt++) {',
+    '  if ($shell.AppActivate($targetPid)) { exit 0 }',
+    '  Start-Sleep -Milliseconds 250',
+    '}',
+    'exit 1'
+  ].join('\n');
+
+  try {
+    await execFileAsync('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script
+    ], { windowsHide: true, timeout: 7000, maxBuffer: 1024 * 1024 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1480,
@@ -84,8 +150,17 @@ function createWindow() {
   const refreshBackgroundPolicy = () => updateBackgroundThrottle();
   win.on('blur', refreshBackgroundPolicy);
   win.on('focus', refreshBackgroundPolicy);
-  win.on('minimize', refreshBackgroundPolicy);
+  win.on('minimize', () => {
+    refreshBackgroundPolicy();
+    if (settings.minimizeToTray && win && !win.isDestroyed()) win.hide();
+  });
   win.on('restore', refreshBackgroundPolicy);
+  win.on('close', event => {
+    if (settings.minimizeToTray && !isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.on('will-attach-webview', event => event.preventDefault());
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
@@ -252,14 +327,25 @@ async function saveSettings(input) {
   if (!Number.isInteger(maxConcurrentDownloads) || maxConcurrentDownloads < 1 || maxConcurrentDownloads > 6) {
     throw new Error('Eşzamanlı indirme sayısı 1 ile 6 arasında olmalı.');
   }
+  const previousSettings = settings;
   settings = {
     maxConcurrentDownloads,
-    backgroundLowPower: input?.backgroundLowPower !== false
+    backgroundLowPower: input?.backgroundLowPower !== false,
+    minimizeToTray: Boolean(input?.minimizeToTray)
   };
-  if (downloadManager) downloadManager.setMaxConcurrentDownloads(settings.maxConcurrentDownloads);
-  await writeJson(settingsPath, settings);
-  updateBackgroundThrottle();
-  return { ...settings };
+  try {
+    syncTray();
+    if (downloadManager) downloadManager.setMaxConcurrentDownloads(settings.maxConcurrentDownloads);
+    await writeJson(settingsPath, settings);
+    updateBackgroundThrottle();
+    return { ...settings };
+  } catch (error) {
+    settings = previousSettings;
+    try { syncTray(); } catch (trayError) {
+      console.error('GameZone tray state restore failed:', trayError);
+    }
+    throw error;
+  }
 }
 
 function playtimeSnapshot() {
@@ -396,9 +482,9 @@ async function launchGame(gameId) {
 
   const child = spawn(resolved, [], {
     cwd: path.dirname(resolved),
-    detached: true,
+    detached: false,
     stdio: 'ignore',
-    windowsHide: true
+    windowsHide: false
   });
   await new Promise((resolve, reject) => {
     child.once('error', reject);
@@ -406,6 +492,15 @@ async function launchGame(gameId) {
   });
   await startPlaytimeSession(String(gameId), resolved, child);
   child.unref();
+
+  if (process.platform === 'win32') {
+    focusGameWindow(child.pid).then(focused => {
+      if (!focused && win && !win.isDestroyed() && win.isFocused()) {
+        // If the executable delegates to another game process, get the launcher out of its way.
+        win.minimize();
+      }
+    }).catch(error => console.warn('Game window focus failed:', error.message));
+  }
   return true;
 }
 
@@ -566,7 +661,8 @@ app.whenReady().then(async () => {
     maxConcurrentDownloads: Number.isInteger(Number(loadedSettings.maxConcurrentDownloads)) &&
       Number(loadedSettings.maxConcurrentDownloads) >= 1 && Number(loadedSettings.maxConcurrentDownloads) <= 6
         ? Number(loadedSettings.maxConcurrentDownloads) : 3,
-    backgroundLowPower: loadedSettings.backgroundLowPower !== false
+    backgroundLowPower: loadedSettings.backgroundLowPower !== false,
+    minimizeToTray: Boolean(loadedSettings.minimizeToTray)
   };
 
   const folderSettings = await readJson(downloadFolderSettingsPath, {});
@@ -584,6 +680,7 @@ app.whenReady().then(async () => {
 
   registerIpc();
   createWindow();
+  syncTray();
 
   autoUpdater.autoDownload = false;
   autoUpdater.on('checking-for-update', () => sendToWindow('update:status', { state: 'checking' }));
@@ -607,14 +704,20 @@ app.whenReady().then(async () => {
     });
   }
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  app.on('activate', showMainWindow);
 }).catch(error => {
   console.error('GameZone startup failed:', error);
   app.quit();
 });
 
+app.on('before-quit', () => {
+  isQuitting = true;
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+});
+
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !(settings.minimizeToTray && !isQuitting)) app.quit();
 });

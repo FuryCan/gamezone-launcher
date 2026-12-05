@@ -1,13 +1,13 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.5.9",
+  "version": "0.6.0",
   "description": "GameZone Ailesi için sade Windows oyun yöneticisi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check local-store.cjs && node --check cloud-store.cjs && node --check cloud-config.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check local-store.cjs && node --check cloud-store.cjs && node --check game-parts.cjs && node --check cloud-config.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
     "test": "node --test",
     "dist:win": "electron-builder --win nsis --publish never"
   },
@@ -38,7 +38,8 @@
       "games.json",
       "package.json",
       "assets/gamezone.svg",
-      "assets/gamezone.ico"
+      "assets/gamezone.ico",
+      "game-parts.cjs"
     ],
     "win": {
       "target": [

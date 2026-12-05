@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const config = require('./cloud-config.cjs');
+const normalizeDownloadParts = require('./game-parts.cjs');
 
 function cleanText(value, max) {
   return String(value ?? '').trim().slice(0, max);
@@ -32,6 +33,7 @@ function mapGame(row) {
     fileName: row.file_name || '', sha256: row.sha256 || '',
     sizeBytes: Number(row.file_size_bytes) || 0,
     size: formatBytes(row.file_size_bytes), packageType: row.package_type || 'zip',
+    parts: normalizeDownloadParts(row.download_parts || []),
     status: row.status || 'available', isPublished: Boolean(row.is_published),
     sortOrder: Number(row.sort_order) || 0
   };
@@ -329,12 +331,18 @@ class CloudStore {
     const slug = makeSlug(input?.slug || title);
     if (!title || !category || !slug) throw new Error('Oyun adı ve kategorisi zorunlu.');
     const size = safeBytes(input?.fileSizeBytes);
+    const parts = normalizeDownloadParts(input?.parts || []);
+    const downloadUrl = httpsUrl(input?.downloadUrl, 'İndirme bağlantısı');
+    if (!downloadUrl && parts.length === 0) {
+      throw new Error('Doğrudan indirme bağlantısı veya en az iki oyun parçası eklemelisin.');
+    }
     const sha256 = cleanText(input?.sha256, 64).toLowerCase();
     if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) throw new Error('SHA-256 64 karakterlik hex olmalı.');
     const published = Boolean(input?.isPublished);
     const row = {
       slug, title, category, description: cleanText(input?.description, 2000), version,
-      cover_url: httpsUrl(input?.coverUrl, 'Kapak görseli'), download_url: httpsUrl(input?.downloadUrl, 'İndirme bağlantısı'),
+      cover_url: httpsUrl(input?.coverUrl, 'Kapak görseli'), download_url: downloadUrl,
+      download_parts: parts,
       file_name: cleanText(input?.fileName, 180), sha256, file_size_bytes: size,
       package_type: ['zip', 'installer', 'portable'].includes(input?.packageType) ? input.packageType : 'zip',
       status: published ? 'available' : 'draft', is_published: published,

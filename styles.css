@@ -1003,3 +1003,84 @@ body[data-season="winter"] .top-action-group,body[data-season="winter"] .top-acc
  .top-action-group,.top-account-group { justify-content:space-between; }
  .service-status { align-self:flex-start; }
 }
+
+
+/* 0.6.0 winter snowfall details */
+.snow-layer {
+  position:fixed; inset:0; z-index:1200; overflow:hidden; pointer-events:none;
+  visibility:hidden; opacity:0; transition:opacity .35s ease,visibility .35s ease;
+}
+body[data-season="winter"] .snow-layer { visibility:visible; opacity:.72; }
+.snowflake {
+  position:absolute; top:-24px; color:#dff5ff; line-height:1;
+  text-shadow:0 0 8px #9bd9ff88,0 0 16px #c6efff55;
+  animation:snowfall linear infinite; will-change:transform,opacity;
+}
+@keyframes snowfall {
+  0% { transform:translate3d(0,-5vh,0) rotate(0deg); opacity:0; }
+  12% { opacity:.78; }
+  84% { opacity:.65; }
+  100% { transform:translate3d(var(--snow-drift),110vh,0) rotate(230deg); opacity:0; }
+}
+body[data-season="winter"] .nav-list::before {
+  content:"❄  ❅  ❆"; display:block; align-self:flex-end; margin:0 8px 7px 0;
+  color:#a6d9f6; font-size:11px; letter-spacing:5px; opacity:.72;
+  text-shadow:0 0 9px #77c8fa88;
+}
+body[data-season="winter"] .sidebar .nav::after {
+  content:"❄"; margin-left:auto; padding-left:8px; color:#9fd8f7;
+  font-size:10px; opacity:.24; transition:opacity .2s ease,transform .2s ease;
+}
+body[data-season="winter"] .sidebar .nav:hover::after,
+body[data-season="winter"] .sidebar .nav.active::after {
+  opacity:.8; transform:rotate(18deg); text-shadow:0 0 8px #8edaff;
+}
+body[data-season="winter"] .topbar { position:relative; }
+body[data-season="winter"] .topbar::after {
+  content:"❄"; position:absolute; right:8px; top:-13px;
+  color:#a4dfff; font-size:17px; opacity:.65;
+  text-shadow:0 0 12px #78caff;
+}
+.multipart-tag {
+  display:inline-flex; align-items:center; padding:3px 8px; border-radius:20px;
+  border:1px solid var(--accent); background:var(--surface-soft);
+  color:var(--accent-strong); font-size:9px; font-weight:800;
+}
+.parts-editor-label { display:grid; gap:7px; }
+.parts-editor-label small { color:var(--muted); font-size:10px; line-height:1.55; }
+.parts-editor-label textarea {
+  min-height:116px; resize:vertical; font-family:ui-monospace,Consolas,monospace;
+  font-size:10px; line-height:1.6;
+}
+.game-parts {
+  margin:16px 0; padding:14px; border:1px solid var(--border);
+  border-radius:13px; background:var(--surface);
+}
+.parts-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.parts-heading b { display:block; color:var(--text); font-size:12px; }
+.parts-heading small { display:block; margin-top:4px; color:var(--muted); font-size:9px; }
+.parts-list { display:grid; gap:7px; }
+.game-part-row {
+  display:flex; align-items:center; gap:10px; padding:9px;
+  border:1px solid var(--border-soft); border-radius:10px; background:var(--surface-raised);
+}
+.part-index {
+  width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center;
+  border-radius:8px; background:var(--surface-soft); color:var(--accent-strong);
+  font-size:10px; font-weight:850; font-variant-numeric:tabular-nums;
+}
+.part-copy { min-width:0; flex:1; }
+.part-copy b { display:block; overflow-wrap:anywhere; color:var(--text); font-size:10px; }
+.part-copy small { display:block; overflow-wrap:anywhere; margin-top:3px; color:var(--muted); font-size:9px; }
+.part-download { min-height:31px; padding:0 11px; }
+.parts-note { margin:10px 0 0; color:var(--muted); font-size:9px; line-height:1.55; }
+body[data-season="winter"] .game-parts { background:linear-gradient(155deg,#152b40,#101d2c); border-color:#3e6583; }
+body[data-season="winter"] .game-part-row { background:#122439; border-color:#294a67; }
+body[data-season="winter"] .part-index { background:#234461; color:#b9e7ff; }
+body[data-season="summer"] .game-parts { background:#fffdf8; border-color:#d9ded2; }
+body[data-season="summer"] .game-part-row { background:#f6f5ed; border-color:#e3dfd2; }
+body[data-season="summer"] .part-index { background:#e4f0e7; color:#287c73; }
+
+@media(prefers-reduced-motion:reduce) {
+ .snowflake { animation:none; }
+}

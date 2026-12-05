@@ -22,6 +22,7 @@ create table if not exists public.games (
   version text not null default '1.0.0',
   cover_url text not null default '',
   download_url text not null default '',
+  download_parts jsonb not null default '[]'::jsonb,
   file_name text not null default '',
   sha256 text not null default '' check (sha256 = '' or sha256 ~ '^[a-f0-9]{64}$'),
   file_size_bytes bigint not null default 0 check (file_size_bytes >= 0),
@@ -32,6 +33,27 @@ create table if not exists public.games (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.games add column if not exists download_parts jsonb not null default '[]'::jsonb;
+
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'games_download_parts_check'
+      and conrelid = 'public.games'::regclass
+  ) then
+    alter table public.games
+      add constraint games_download_parts_check
+      check (
+        jsonb_typeof(download_parts) = 'array'
+        and (
+          jsonb_array_length(download_parts) = 0
+          or jsonb_array_length(download_parts) between 2 and 20
+        )
+      );
+  end if;
+end $;
+
 create table if not exists public.game_updates (
   id uuid primary key default gen_random_uuid(),
   game_id uuid not null references public.games(id) on delete cascade,
