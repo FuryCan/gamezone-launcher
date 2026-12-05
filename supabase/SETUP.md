@@ -1,44 +1,77 @@
-# GameZone Supabase backend
+# GameZone Supabase kurulumu
 
-The GameZone Supabase project is provisioned and its database schema is deployed.
+Bu belge GameZone Launcher 0.6.1'in ortak katalog, üyelik ve kurucu yönetimi için kullandığı Supabase backend'ini açıklar.
 
-- Project ref: `styhqgcteiqpbpuciikh`
-- Project URL: `https://styhqgcteiqpbpuciikh.supabase.co`
-- Region: `eu-west-1`
-- Plan: Free (the provisioning quote returned $0/month)
+## Mimari
 
-## Database
+- **Supabase Auth:** Üye e-posta kaydı/girişi ve kurucu girişi.
+- **Postgres:** Oyun kataloğu, kategoriler, çok parçalı indirme kayıtları, oyun yamaları, profiller, rol kayıtları ve favoriler.
+- **Row Level Security (RLS):** Yayınlanmış katalog herkese okunur; katalog yönetimi yalnızca `user_roles.role = 'admin'` olan hesaba açıktır.
+- **Cihazda saklananlar:** İndirmeler, oyun dosyaları, kurulum yolları, launcher ayarları, misafir favorileri ve oynama süresi.
+- **Dosya depolama:** Oyun dosyaları Supabase Storage'a yüklenmez. İndirme bağlantıları harici HTTPS/Google Drive/MediaFire adresleri olabilir.
 
-`schema.sql` creates the shared catalogue, profiles, roles, game updates and favorites. Row Level Security is enabled on all five public tables. Admin status is read from `public.user_roles`; it is never taken from renderer input or user-editable Auth metadata.
+## Mevcut proje
 
-## Founder account (one global administrator)
+Bu depodaki `cloud-config.cjs` dosyası GameZone projesinin URL'sini ve istemci için kullanılabilen publishable anahtarını içerir. Publishable anahtar istemcide kullanılmak üzere tasarlanmıştır ve RLS politikalarının yerine geçmez.
 
-The launcher deliberately has no public founder-registration flow. Create the one founder account as the project owner:
+Başka bir Supabase projesine geçerken `cloud-config.cjs` içindeki URL, publishable key ve kurucu e-posta alanını kendi projenle değiştir. Supabase **secret** veya eski `service_role` anahtarını asla buraya yazma.
 
-1. Open Supabase Dashboard > Authentication > Users > Add user.
-2. Set the email to `<lowercase-username>@styhqgcteiqpbpuciikh.supabase.co`. For example, username `furycan` becomes `furycan@styhqgcteiqpbpuciikh.supabase.co`.
-3. Set the founder password privately and mark the user as confirmed. This is an internal sign-in identifier, not an inbox; do not use it for member registration.
-4. Open `bootstrap-admin.sql`, replace `CHANGE_ME@styhqgcteiqpbpuciikh.supabase.co` with that exact email, and run the script once in SQL Editor.
-5. Verify the returned row has role `admin`.
+## Veritabanını hazırlama
 
-The launcher founder login accepts the username (without the email domain) and the password. If Supabase Dashboard rejects this project-host alias as an email address, stop and use a real email address for the Auth user; the client mapping must then be adjusted to that exact address before login. Never send the founder password in chat, commit it, or add it to the repository.
+### Yeni Supabase projesi
 
-Normal GameZone members register with their own real email address and password in the launcher. Email-confirmation behavior is controlled by Supabase Auth. For real user roll-out, configure a custom SMTP sender so verification messages can reliably reach members; Supabase's default email service is rate-limited and intended for limited testing. See the Supabase Auth email documentation: https://supabase.com/docs/guides/auth/auth-email-templates.
+1. Supabase projesi oluştur.
+2. SQL Editor'ü aç.
+3. `supabase/schema.sql` içeriğini bir kez çalıştır.
+4. Uygulamanın `cloud-config.cjs` dosyasını bu projenin URL ve publishable anahtarıyla güncelle.
 
-## Client key and session safety
+### Zaten çalışan GameZone projesi
 
-The Electron client contains only the project's public publishable key. This key is intended for client use and is constrained by the deployed RLS policies. Never bundle a Supabase secret key or legacy `service_role` key into the launcher, GitHub repository, or release artifacts.
+- Veritabanına aynı şemayı ikinci kez uygulamaya çalışma.
+- Gerekli güncellemeleri `supabase/migrations/` klasöründeki SQL dosyalarını tarih sırasıyla uygulayarak yap.
+- Migration'lar tekrar tekrar uygulandığında güvenli olacak şekilde yazılmaya çalışılmıştır; yine de önce veritabanı yedeği al.
+- RLS ve tablo izinlerinin durumunu Supabase Dashboard > Advisors / Database bölümünden kontrol et.
 
-The refresh/access token session is stored in the Windows user's application data encrypted with Electron `safeStorage`. Raw credentials are not sent to the renderer process.
+## Kurucu hesabı oluşturma
 
-## Current implementation status
+Kurucu için herkese açık kayıt ekranı yoktur. Kurucu Auth kullanıcısı ve admin rolü proje sahibi tarafından hazırlanır.
 
-Launcher 0.5.0 is being implemented on `feature/supabase-cloud`:
+1. Supabase Dashboard > Authentication > Users bölümünde bir kullanıcı oluştur.
+2. E-posta alanını `<kurucu-kullanıcı-adı>@<founderEmailDomain>` biçiminde ayarla. Kurucu giriş ekranında e-posta yerine yalnızca kullanıcı adı girilir.
+3. Güçlü ve benzersiz bir parola belirle; bu parolayı GitHub'a, SQL dosyasına veya istemci koduna yazma.
+4. `supabase/bootstrap-admin.sql` dosyasındaki yer tutucu e-posta adresini az önce oluşturduğun Auth e-postasıyla değiştir.
+5. SQL'i Supabase SQL Editor'de çalıştır.
+6. `public.user_roles` tablosunda kullanıcı için `admin` rolü oluştuğunu doğrula.
+7. Launcher'da Kurucu girişi ekranını açıp kullanıcı adı ve parolayla giriş yap.
 
-- Shared published catalogue and game updates are read from Supabase.
-- Admin catalogue and update writes go through authenticated Supabase REST endpoints and remain protected by RLS.
-- Member registration/sign-in uses Supabase Auth; member profiles and favorites sync through the cloud.
-- Guest profile and guest favorites remain local to the Windows user.
-- Downloads, installed-game paths and launcher self-updates remain device-local.
+Kurucu Auth e-postası bu kullanımda dahili kimliktir; gerçek bir posta kutusu olarak kullanılmak zorunda değildir. Projenin e-posta alan adı davranışı farklıysa kurucu eşlemesini `cloud-config.cjs` ve `cloud-store.cjs` içinde uyumlu hâle getir.
 
-The cloud integration must pass the branch build/tests and a Windows runtime sign-in test before it is merged into `main` or released. The existing 0.4.0 main branch is not changed by this work.
+## Üye hesapları
+
+Normal üyeler launcher içindeki kayıt ekranından kendi e-posta adresleri ve parolalarıyla kayıt olur. Parolalar istemci uygulama kodunda tutulmaz; Supabase Auth tarafından yönetilir.
+
+Gerçek kullanıcı dağıtımından önce Supabase Auth e-posta doğrulama ayarlarını, SMTP sağlayıcısını, parola politikasını, rate limit'leri ve yönlendirme URL'lerini yapılandır. Varsayılan test e-posta gönderimi toplu/üretim dağıtımı için tasarlanmamıştır.
+
+## RLS ve yetkilendirme
+
+- `public.profiles`: Kullanıcı kendi profil satırını okuyup görünen adını güncelleyebilir.
+- `public.user_roles`: Kullanıcı kendi rol kaydını görebilir; admin rolü kullanıcı metadatasından alınmaz.
+- `public.games`: Anonim ve normal üyeler yalnızca `is_published = true` ve `status = 'available'` oyunları okuyabilir. Admin tüm oyunları okuyup yönetebilir.
+- `public.game_updates`: Yayımlanmış oyunlara ait yamalar okunabilir; yönetici yetkisi yazma işlemlerini korur.
+- `public.favorites`: Üye yalnızca kendi favorilerini okuyup ekleyip silebilir.
+
+Admin rolünü sadece proje sahibi SQL ile atamalıdır. Uygulama istemcisinden service-role anahtarı kullanarak RLS'i aşma.
+
+## Güvenli yapılandırma
+
+- `cloud-config.cjs` yalnızca proje URL'si ve publishable anahtar içermelidir.
+- Supabase secret/service-role anahtarı, kurucu parolası, SMTP parolası, GitHub token'ı veya kullanıcı erişim token'ları commit edilmemelidir.
+- Oturum yenileme bilgileri Electron `safeStorage` ile Windows kullanıcı verisine şifrelenmiş olarak kaydedilir.
+- Üretim öncesi Supabase Security Advisor/RLS kontrollerini ve Auth loglarını incele.
+- Yeni bir proje/fork yayımlarken GitHub Actions ve Supabase izinlerini kendi yöneticin adına kontrol et.
+
+## Veri kapsamı
+
+Bulut: oyun kataloğu, oyun yamaları, üye profili ve üye favorileri.
+
+Cihaz: indirme kuyruğu, indirilen oyunlar, kurulum yolu, launcher tercihleri, misafir favorileri ve oynama süresi. Cihaz verileri şu an başka bilgisayara eşitlenmez.
