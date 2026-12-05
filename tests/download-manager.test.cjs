@@ -183,6 +183,129 @@ test('cancel aborts the active request and removes its partial file', async t =>
   await assert.rejects(fs.access(path.join(root,'cancel.zip.part')), { code:'ENOENT' });
 });
 
+test('pause waits for the response stream to stop, preserves bytes and resumes with Range', async t => {
+  let calls = 0;
+  let notifyStarted;
+  const started = new Promise(resolve => { notifyStarted = resolve; });
+  const { root, manager } = await createManager((_url, options) => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(Buffer.from('abcd'));
+          notifyStarted();
+          options.signal.addEventListener('abort', () => {
+            try {
+              const error = new Error('The operation was aborted');
+              error.name = 'AbortError';
+              controller.error(error);
+            } catch {}
+          }, { once: true });
+        }
+      }), { status: 200, headers: { 'content-length': '8' } });
+    }
+    assert.equal(options.headers.Range, 'bytes=4-');
+    return new Response(Buffer.from('efgh'), {
+      status: 206,
+      headers: { 'content-range': 'bytes 4-7/8', 'content-length': '4' }
+    });
+  });
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+
+  const added = await manager.add({
+    gameId: 'stream-pause', title: 'Stream Pause',
+    url: 'https://downloads.example/stream-pause.zip',
+    fileName: 'stream-pause.zip', packageType: 'zip'
+  });
+  await started;
+  for (let i = 0; i < 100 && manager.get(added.id)?.bytesDownloaded < 4; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(manager.get(added.id)?.bytesDownloaded, 4);
+
+  assert.equal(await manager.pause(added.id), true);
+  assert.equal(manager.get(added.id)?.status, 'paused');
+  assert.equal(manager.activeIds.size, 0);
+  assert.deepEqual(await fs.readFile(path.join(root, 'stream-pause.zip.part')), Buffer.from('abcd'));
+
+  assert.equal(await manager.resume(added.id), true);
+  for (let i = 0; i < 150 && manager.get(added.id)?.status !== 'completed'; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(manager.get(added.id)?.status, 'completed');
+  assert.equal(calls, 2);
+  assert.deepEqual(await fs.readFile(path.join(root, 'stream-pause.zip')), Buffer.from('abcdefgh'));
+});
+
+test('cancel waits for the response stream to stop and removes partial and final files', async t => {
+  let startedResolve;
+  const started = new Promise(resolve => { startedResolve = resolve; });
+  const { root, manager } = await createManager((_url, options) => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(Buffer.from('abcd'));
+      startedResolve();
+      options.signal.addEventListener('abort', () => {
+        try {
+          const error = new Error('The operation was aborted');
+          error.name = 'AbortError';
+          controller.error(error);
+        } catch {}
+      }, { once: true });
+    }
+  }), { status: 200, headers: { 'content-length': '16' } }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+
+  const added = await manager.add({
+    gameId: 'stream-cancel', title: 'Stream Cancel',
+    url: 'https://downloads.example/stream-cancel.zip',
+    fileName: 'stream-cancel.zip', packageType: 'zip'
+  });
+  await started;
+  for (let i = 0; i < 100 && manager.get(added.id)?.bytesDownloaded < 4; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+
+  assert.equal(await manager.cancel(added.id), true);
+  assert.equal(manager.get(added.id)?.status, 'cancelled');
+  assert.equal(manager.activeIds.size, 0);
+  await assert.rejects(fs.access(path.join(root, 'stream-cancel.zip.part')), { code: 'ENOENT' });
+  await assert.rejects(fs.access(path.join(root, 'stream-cancel.zip')), { code: 'ENOENT' });
+});
+
+test('queued downloads can be paused and cancelled without starting a request', async t => {
+  let firstStarted;
+  const started = new Promise(resolve => { firstStarted = resolve; });
+  const { root, manager } = await createManager((_url, options) => new Promise((_resolve, reject) => {
+    firstStarted();
+    options.signal.addEventListener('abort', () => {
+      const error = new Error('The operation was aborted');
+      error.name = 'AbortError';
+      reject(error);
+    }, { once: true });
+  }));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  manager.setMaxConcurrentDownloads(1);
+
+  const first = await manager.add({
+    gameId: 'queue-first', title: 'Queue First',
+    url: 'https://downloads.example/queue-first.zip', fileName: 'queue-first.zip'
+  });
+  await started;
+  const second = await manager.add({
+    gameId: 'queue-second', title: 'Queue Second',
+    url: 'https://downloads.example/queue-second.zip', fileName: 'queue-second.zip'
+  });
+
+  assert.equal(manager.get(second.id)?.status, 'queued');
+  assert.equal(await manager.pause(second.id), true);
+  assert.equal(manager.get(second.id)?.status, 'paused');
+  assert.equal(await manager.cancel(second.id), true);
+  assert.equal(manager.get(second.id)?.status, 'cancelled');
+  assert.equal(manager.activeIds.size, 1);
+  await manager.cancel(first.id);
+  assert.equal(manager.activeIds.size, 0);
+});
+
 test('a checksum mismatch deletes the untrusted partial download', async t => {
   const payload = Buffer.from('not the expected binary');
   const { root, manager } = await createManager(async () => new Response(payload, {

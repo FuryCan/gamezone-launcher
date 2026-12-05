@@ -8,6 +8,15 @@ const { pipeline } = require('node:stream/promises');
 
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
 
+function throwIfAborted(signal) {
+  if (!signal?.aborted) return;
+  const reason = signal.reason;
+  if (reason instanceof Error) throw reason;
+  const error = new Error('İndirme işlemi durduruldu.');
+  error.name = 'AbortError';
+  throw error;
+}
+
 function validateHttpsUrl(value) {
   let url;
   try {
@@ -251,7 +260,7 @@ class DownloadManager {
     this.persistTimer = setTimeout(async () => {
       this.persistTimer = null;
       const rows = [...this.jobs.values()].map(job => {
-        const { abortController, ...saved } = job;
+        const { abortController, runPromise, ...saved } = job;
         return saved;
       });
       const temporary = this.queueFile + '.tmp';
@@ -336,12 +345,27 @@ class DownloadManager {
   async pause(id) {
     const job = this.jobs.get(id);
     if (!job || !['queued', 'downloading'].includes(job.status)) return false;
+
     job.stopReason = 'paused';
     job.resumeRequested = false;
-    job.status = 'paused';
     job.error = null;
+
+    if (!this.activeIds.has(id)) {
+      job.status = 'paused';
+      this.emitChange();
+      return true;
+    }
+
+    job.status = 'pausing';
     job.abortController?.abort(new Error('Kullanıcı indirmeyi duraklattı.'));
     this.emitChange();
+
+    // Wait until fetch, stream and file handles have settled.
+    if (job.runPromise) await job.runPromise;
+    if (job.status === 'pausing') {
+      job.status = 'paused';
+      this.emitChange();
+    }
     return true;
   }
 
@@ -365,13 +389,30 @@ class DownloadManager {
 
   async cancel(id) {
     const job = this.jobs.get(id);
-    if (!job || ['completed', 'cancelled'].includes(job.status)) return false;
+    if (!job || ['completed', 'cancelled', 'cancelling'].includes(job.status)) return false;
+
     job.stopReason = 'cancelled';
     job.resumeRequested = false;
-    job.status = 'cancelled';
+    if (!this.activeIds.has(id)) {
+      job.status = 'cancelled';
+      await fs.rm(job.partPath, { force: true }).catch(() => {});
+      await fs.rm(job.filePath, { force: true }).catch(() => {});
+      this.emitChange();
+      return true;
+    }
+
+    job.status = 'cancelling';
     job.abortController?.abort(new Error('İndirme iptal edildi.'));
-    if (!this.activeIds.has(id)) await fs.rm(job.partPath, { force: true }).catch(() => {});
     this.emitChange();
+
+    // Do not return until the active response stream and file writer are closed.
+    if (job.runPromise) await job.runPromise;
+    if (job.status !== 'cancelled') {
+      job.status = 'cancelled';
+      await fs.rm(job.partPath, { force: true }).catch(() => {});
+      await fs.rm(job.filePath, { force: true }).catch(() => {});
+      this.emitChange();
+    }
     return true;
   }
 
@@ -401,7 +442,9 @@ class DownloadManager {
       if (!job) return;
       this.activeIds.add(job.id);
       this.activeId = this.activeIds.values().next().value || null;
-      void this.runJob(job);
+      const runPromise = this.runJob(job);
+      job.runPromise = runPromise;
+      void runPromise;
     }
   }
 
@@ -424,15 +467,26 @@ class DownloadManager {
         job.error = error?.message || 'İndirme başarısız.';
       }
     } finally {
-      const cancelled = job.stopReason === 'cancelled' || job.status === 'cancelled';
-      const shouldResume = job.stopReason === 'paused' && job.resumeRequested;
-      if (cancelled) await fs.rm(job.partPath, { force: true }).catch(() => {});
-      if (shouldResume && !cancelled) job.status = 'queued';
+      const cancelled = job.stopReason === 'cancelled' ||
+        job.status === 'cancelling' || job.status === 'cancelled';
+      const shouldResume = job.stopReason === 'paused' && job.resumeRequested && !cancelled;
+
+      if (cancelled) {
+        job.status = 'cancelled';
+        await fs.rm(job.partPath, { force: true }).catch(() => {});
+        await fs.rm(job.filePath, { force: true }).catch(() => {});
+      } else if (shouldResume) {
+        job.status = 'queued';
+      } else if (job.stopReason === 'paused' || job.status === 'pausing' || job.status === 'paused') {
+        job.status = 'paused';
+      }
+
       job.abortController = null;
       job.stopReason = null;
       job.resumeRequested = false;
       this.activeIds.delete(job.id);
       this.activeId = this.activeIds.values().next().value || null;
+      job.runPromise = null;
       this.emitChange();
       setImmediate(() => this.pump());
     }
@@ -450,7 +504,9 @@ class DownloadManager {
       if (offset > 0) headers.Range = 'bytes=' + offset + '-';
       if (isGoogleHost(url.hostname) && cookies) headers.Cookie = cookies;
       else delete headers.Cookie;
+      throwIfAborted(signal);
       const response = await this.fetchImpl(url, { method: 'GET', headers, redirect: 'manual', signal });
+      throwIfAborted(signal);
       if (isGoogleHost(url.hostname)) {
         const received = responseCookieHeader(response.headers);
         if (received) cookies = [cookies, received].filter(Boolean).join('; ');
@@ -474,6 +530,7 @@ class DownloadManager {
     const contentType = String(response.headers.get('content-type') || '').toLowerCase();
     if (contentType.includes('text/html')) {
       const html = await response.text();
+      throwIfAborted(signal);
       let resolved = null;
       if (provider === 'google-drive' || shareProvider(result.url) === 'google-drive') {
         resolved = extractGoogleDriveConfirmation(html, googleDriveFileId(sourceUrl), response.headers, result.url);
@@ -491,6 +548,7 @@ class DownloadManager {
       if (resolved.referer) headers.Referer = resolved.referer;
       result = await this.fetchFollowingRedirects(resolved.url, signal, offset, headers);
       response = result.response;
+      throwIfAborted(signal);
     }
     const finalType = String(response.headers.get('content-type') || '').toLowerCase();
     if (finalType.includes('text/html')) {
@@ -521,6 +579,8 @@ class DownloadManager {
   }
 
   async download(job) {
+    const signal = job.abortController.signal;
+    throwIfAborted(signal);
     let offset = 0;
     try {
       const stat = await fs.stat(job.partPath);
@@ -530,13 +590,15 @@ class DownloadManager {
     }
     job.bytesDownloaded = offset;
 
-    let response = await this.requestWithSafeRedirects(job, job.abortController.signal, offset);
+    let response = await this.requestWithSafeRedirects(job, signal, offset);
+    throwIfAborted(signal);
     await this.applyResponseFilename(job, response);
     if (offset > 0 && response.status === 200) {
       await response.body?.cancel().catch(() => {});
       offset = 0;
       job.bytesDownloaded = 0;
-      response = await this.requestWithSafeRedirects(job, job.abortController.signal, 0);
+      response = await this.requestWithSafeRedirects(job, signal, 0);
+      throwIfAborted(signal);
       await this.applyResponseFilename(job, response);
     }
 
@@ -558,10 +620,16 @@ class DownloadManager {
       job.totalBytes = Number(response.headers.get('content-length')) || 0;
     }
 
+    let lastProgressEmission = 0;
     const meter = new Transform({
       transform: (chunk, encoding, callback) => {
         job.bytesDownloaded += chunk.length;
-        this.onChange(this.snapshot());
+        const now = Date.now();
+        // Bound IPC/render work when data arrives at high speed.
+        if (now - lastProgressEmission >= 120) {
+          lastProgressEmission = now;
+          this.onChange(this.snapshot());
+        }
         callback(null, chunk);
       }
     });
@@ -574,8 +642,10 @@ class DownloadManager {
         flags: offset > 0 ? 'a' : 'w',
         highWaterMark: 1024 * 1024
       }),
-      { signal: job.abortController.signal }
+      { signal }
     );
+    throwIfAborted(signal);
+    this.onChange(this.snapshot());
 
     if (job.totalBytes > 0 && job.bytesDownloaded !== job.totalBytes) {
       throw new Error('İndirilen dosyanın boyutu beklenen değerle eşleşmiyor. Devam etmeyi deneyebilirsin.');
@@ -583,8 +653,12 @@ class DownloadManager {
 
     if (job.sha256) {
       const hash = crypto.createHash('sha256');
-      const stream = require('node:fs').createReadStream(job.partPath);
-      for await (const chunk of stream) hash.update(chunk);
+      const stream = require('node:fs').createReadStream(job.partPath, { signal });
+      for await (const chunk of stream) {
+        throwIfAborted(signal);
+        hash.update(chunk);
+      }
+      throwIfAborted(signal);
       const actual = hash.digest('hex');
       if (actual !== job.sha256) {
         await fs.rm(job.partPath, { force: true });
@@ -592,8 +666,15 @@ class DownloadManager {
       }
     }
 
+    throwIfAborted(signal);
     await fs.rm(job.filePath, { force: true });
+    throwIfAborted(signal);
     await fs.rename(job.partPath, job.filePath);
+    if (signal.aborted) {
+      // Roll back if a pause/cancel arrives while the atomic rename is pending.
+      await fs.rename(job.filePath, job.partPath).catch(() => {});
+      throwIfAborted(signal);
+    }
     const finalStat = await fs.stat(job.filePath);
     job.bytesDownloaded = finalStat.size;
     if (!job.totalBytes) job.totalBytes = finalStat.size;

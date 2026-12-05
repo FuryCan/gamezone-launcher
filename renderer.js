@@ -29,6 +29,7 @@ let activeView = 'home';
 let activeCategory = 'Tümü';
 let toastTimer;
 let activeDetailsId = null;
+const THEME_CHOICES = ['standard', 'winter', 'summer', 'midnight', 'carbon'];
 const CATEGORY_CHOICES = [
   'Aksiyon','Macera','RPG','FPS','TPS','Yarış','Spor','Strateji','Simülasyon',
   'Korku','Hayatta Kalma','Bulmaca','Platform','Dövüş','Online','LAN','Co-op',
@@ -508,7 +509,9 @@ function statusLabel(status) {
   return ({
     queued: 'Sırada',
     downloading: 'İndiriliyor',
+    pausing: 'Duraklatılıyor',
     paused: 'Duraklatıldı',
+    cancelling: 'İptal ediliyor',
     completed: 'Tamamlandı',
     error: 'Hata',
     cancelled: 'İptal edildi'
@@ -536,6 +539,7 @@ function renderDownloads() {
       const progress = Number(item.percent) || 0;
       const canPause = item.status === 'downloading' || item.status === 'queued';
       const canResume = item.status === 'paused' || item.status === 'error';
+      const canCancel = ['queued', 'downloading', 'pausing', 'paused', 'error'].includes(item.status);
       return '<article class="download-card"><div class="download-top"><div class="download-symbol">↓</div>' +
         '<div class="download-copy"><h3>' + safeText(item.title) + '</h3><p>' +
         safeText(item.fileName) + ' · ' + safeText(formatBytes(item.bytesDownloaded)) +
@@ -552,7 +556,7 @@ function renderDownloads() {
           ? '<button type="button" data-action="install-download" data-id="' + safeText(item.id) + '">Kur / aç</button>' +
             '<button type="button" data-action="open-folder" data-id="' + safeText(item.id) + '">Klasörde göster</button>'
           : '') +
-        (['queued', 'downloading', 'paused', 'error'].includes(item.status)
+        (canCancel
           ? '<button type="button" data-action="cancel-download" data-id="' + safeText(item.id) + '">İptal</button>'
           : '') +
         '</div></div></article>';
@@ -582,7 +586,7 @@ function themeStorageKey() {
 }
 
 function applyTheme(theme) {
-  const selected = ['standard', 'winter', 'summer'].includes(theme) ? theme : 'standard';
+  const selected = THEME_CHOICES.includes(theme) ? theme : 'standard';
   activeTheme = selected;
   document.body.dataset.season = selected;
   document.querySelectorAll('[data-theme-choice]').forEach(button => {
@@ -598,16 +602,16 @@ function applyStoredTheme() {
   if (hasMemberThemeAccess() && key) {
     try {
       const saved = localStorage.getItem(key);
-      if (saved === 'winter' || saved === 'summer' || saved === 'standard') selected = saved;
+      if (THEME_CHOICES.includes(saved)) selected = saved;
     } catch {}
   }
   applyTheme(selected);
 }
 
 function chooseTheme(theme) {
-  if (!['standard', 'winter', 'summer'].includes(theme)) return;
+  if (!THEME_CHOICES.includes(theme)) return;
   if (theme !== 'standard' && !hasMemberThemeAccess()) {
-    showToast('Kış ve yaz temaları yalnızca GameZone üyelerine açıktır.');
+    showToast('Özel temalar yalnızca GameZone üyelerine açıktır.');
     openProfileModal();
     return;
   }
@@ -617,7 +621,8 @@ function chooseTheme(theme) {
     try { localStorage.setItem(key, theme); } catch {}
   }
   renderSettings();
-  showToast(theme === 'standard' ? 'Standart tema etkin.' : theme === 'winter' ? 'Kış teması etkin.' : 'Yaz teması etkin.');
+  const themeNames = { standard: 'Standart', winter: 'Kış', summer: 'Yaz', midnight: 'Midnight', carbon: 'Carbon' };
+  showToast(themeNames[theme] + ' teması etkin.');
 }
 
 function renderSettings() {
@@ -633,13 +638,15 @@ function renderSettings() {
   settingsPanel.innerHTML =
     '<div class="settings-layout">' +
       '<section class="setting-card"><span class="eyebrow">GÖRÜNÜM</span><h3>Arayüz teması</h3>' +
-        '<p>Standart tema herkes için varsayılandır. Kış ve yaz temaları üye hesabıyla açılır ve hesap bazında saklanır.</p>' +
+        '<p>Standart tema varsayılandır. Diğer dört tema üyelere açıktır; seçimin hesap bazında saklanır.</p>' +
         '<div class="theme-grid">' +
           themeCard('standard', 'Standart 2026', 'Dengeli, modern koyu arayüz', '◈') +
-          themeCard('winter', 'Kış', 'Soğuk mavi ve karlı tonlar', '❄') +
+          themeCard('winter', 'Kış', 'Buz mavisi ve soğuk lacivert', '❄') +
           themeCard('summer', 'Yaz', 'Yumuşak, açık ve ferah tonlar', '☀') +
+          themeCard('midnight', 'Midnight', 'Derin gece mavisi ve mor vurgular', '☾') +
+          themeCard('carbon', 'Carbon', 'Grafit yüzeyler ve sıcak amber detaylar', '⬡') +
         '</div>' +
-        (!member ? '<div class="settings-hint">Kış ve yaz temalarını açmak için <button type="button" class="inline-link" data-action="open-account">üye girişi yap</button>.</div>' : '') +
+        (!member ? '<div class="settings-hint">Özel temaları açmak için <button type="button" class="inline-link" data-action="open-account">üye girişi yap</button>.</div>' : '') +
       '</section>' +
       '<section class="setting-card"><span class="eyebrow">İNDİRMELER</span><h3>İndirme performansı</h3>' +
         '<p>Launcher kendi başına hız sınırı koymaz. Aynı anda birden fazla oyunu indirmek için kuyruk kapasitesini ayarlayabilirsin.</p>' +
@@ -1186,7 +1193,7 @@ document.addEventListener('submit', async event => {
 
 
 function setThemeForAccount(theme, persist = true) {
-  const selected = ['standard', 'winter', 'summer'].includes(theme) ? theme : 'standard';
+  const selected = THEME_CHOICES.includes(theme) ? theme : 'standard';
   if (selected !== 'standard' && !hasMemberThemeAccess()) return applyTheme('standard');
   applyTheme(selected);
   if (persist) {
@@ -1199,26 +1206,7 @@ function setThemeForAccount(theme, persist = true) {
 
 applyStoredTheme();
 
-function initializeSnowfall() {
-  const layer = document.getElementById('snow-layer');
-  if (!layer) return;
-  const flakes = ['❄', '❅', '❆', '·'];
-  const fragment = document.createDocumentFragment();
-  for (let index = 0; index < 34; index += 1) {
-    const flake = document.createElement('span');
-    flake.className = 'snowflake';
-    flake.textContent = flakes[index % flakes.length];
-    flake.style.left = (Math.random() * 100).toFixed(2) + '%';
-    flake.style.animationDuration = (9 + Math.random() * 15).toFixed(2) + 's';
-    flake.style.animationDelay = (-Math.random() * 20).toFixed(2) + 's';
-    flake.style.fontSize = (7 + Math.random() * 10).toFixed(1) + 'px';
-    flake.style.setProperty('--snow-drift', ((Math.random() - 0.5) * 90).toFixed(0) + 'px');
-    fragment.appendChild(flake);
-  }
-  layer.replaceChildren(fragment);
-}
 
-initializeSnowfall();
 
 searchInput.addEventListener('input', render);
 document.getElementById('browse-games').addEventListener('click', () => setView('library'));

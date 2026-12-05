@@ -28,10 +28,27 @@ test('multipart packages expose individual part actions and batch download', () 
   assert.match(renderer, /parseGamePartsText/);
 });
 
-test('winter snowfall only renders in the winter theme', () => {
-  assert.match(renderer, /initializeSnowfall\(\)/);
+test('winter theme is static and does not create animated snow particles', () => {
   const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
   const css = fs.readFileSync(require.resolve('../styles.css'), 'utf8');
-  assert.match(html, /id="snow-layer"/);
-  assert.match(css, /body\[data-season="winter"\] \.snow-layer/);
+  assert.doesNotMatch(html, /snow-layer/);
+  assert.doesNotMatch(renderer, /initializeSnowfall|snowflake/);
+  assert.doesNotMatch(css, /@keyframes snowfall|\.snowflake/);
+  assert.match(css, /body\[data-season="winter"\] \.hero/);
+});
+
+test('member themes include Midnight and Carbon while standard remains default', () => {
+  assert.match(renderer, /THEME_CHOICES = \['standard', 'winter', 'summer', 'midnight', 'carbon'\]/);
+  assert.match(renderer, /themeCard\('midnight', 'Midnight'/);
+  assert.match(renderer, /themeCard\('carbon', 'Carbon'/);
+  assert.match(renderer, /applyTheme\('standard'\)/);
+  const css = fs.readFileSync(require.resolve('../styles.css'), 'utf8');
+  assert.match(css, /body\[data-season="midnight"\]/);
+  assert.match(css, /body\[data-season="carbon"\]/);
+});
+
+test('download controls expose explicit pausing and cancelling states', () => {
+  assert.match(renderer, /pausing: 'Duraklatılıyor'/);
+  assert.match(renderer, /cancelling: 'İptal ediliyor'/);
+  assert.match(renderer, /const canCancel = \['queued', 'downloading', 'pausing', 'paused', 'error'\]/);
 });

@@ -1005,42 +1005,26 @@ body[data-season="winter"] .top-action-group,body[data-season="winter"] .top-acc
 }
 
 
-/* 0.6.0 winter snowfall details */
-.snow-layer {
-  position:fixed; inset:0; z-index:1200; overflow:hidden; pointer-events:none;
-  visibility:hidden; opacity:0; transition:opacity .35s ease,visibility .35s ease;
+/* Winter atmosphere: static icy panels and borders, no snow particles or animation. */
+body[data-season="winter"] .sidebar { border-right-color:#36536d; }
+body[data-season="winter"] .nav { border-radius:10px; }
+body[data-season="winter"] .nav.active { border-left:2px solid #a8ddf8; }
+body[data-season="winter"] .hero {
+  background:linear-gradient(118deg,#1e425f 0%,#122d46 58%,#1c3b54 100%);
+  box-shadow:inset 0 1px #d8f1ff18,0 12px 30px #0003;
 }
-body[data-season="winter"] .snow-layer { visibility:visible; opacity:.72; }
-.snowflake {
-  position:absolute; top:-24px; color:#dff5ff; line-height:1;
-  text-shadow:0 0 8px #9bd9ff88,0 0 16px #c6efff55;
-  animation:snowfall linear infinite; will-change:transform,opacity;
+body[data-season="winter"] .game-card,
+body[data-season="winter"] .download-card,
+body[data-season="winter"] .admin-card,
+body[data-season="winter"] .setting-card {
+  border-color:#35536f;
+  box-shadow:inset 0 1px #e0f4ff10;
 }
-@keyframes snowfall {
-  0% { transform:translate3d(0,-5vh,0) rotate(0deg); opacity:0; }
-  12% { opacity:.78; }
-  84% { opacity:.65; }
-  100% { transform:translate3d(var(--snow-drift),110vh,0) rotate(230deg); opacity:0; }
-}
-body[data-season="winter"] .nav-list::before {
-  content:"❄  ❅  ❆"; display:block; align-self:flex-end; margin:0 8px 7px 0;
-  color:#a6d9f6; font-size:11px; letter-spacing:5px; opacity:.72;
-  text-shadow:0 0 9px #77c8fa88;
-}
-body[data-season="winter"] .sidebar .nav::after {
-  content:"❄"; margin-left:auto; padding-left:8px; color:#9fd8f7;
-  font-size:10px; opacity:.24; transition:opacity .2s ease,transform .2s ease;
-}
-body[data-season="winter"] .sidebar .nav:hover::after,
-body[data-season="winter"] .sidebar .nav.active::after {
-  opacity:.8; transform:rotate(18deg); text-shadow:0 0 8px #8edaff;
-}
-body[data-season="winter"] .topbar { position:relative; }
-body[data-season="winter"] .topbar::after {
-  content:"❄"; position:absolute; right:8px; top:-13px;
-  color:#a4dfff; font-size:17px; opacity:.65;
-  text-shadow:0 0 12px #78caff;
-}
+body[data-season="winter"] .topbar { border-bottom:1px solid #29465f; }
+body[data-season="winter"] .section-head,
+body[data-season="winter"] .download-toolbar { border-color:#2d4a63; }
+body[data-season="winter"] .pill { background:#17344c; border-color:#426c8a; color:#d8efff; }
+body[data-season="winter"] .pill i { background:#8ccded; }
 .multipart-tag {
   display:inline-flex; align-items:center; padding:3px 8px; border-radius:20px;
   border:1px solid var(--accent); background:var(--surface-soft);
@@ -1081,6 +1065,52 @@ body[data-season="summer"] .game-parts { background:#fffdf8; border-color:#d9ded
 body[data-season="summer"] .game-part-row { background:#f6f5ed; border-color:#e3dfd2; }
 body[data-season="summer"] .part-index { background:#e4f0e7; color:#287c73; }
 
+/* Static premium palettes; no blur filters, particles or continuous motion. */
+body[data-season="midnight"] {
+  color-scheme:dark; color:#eeeefe; background:#10101e;
+  --surface:#19192a; --surface-raised:#222238; --surface-soft:#292943;
+  --border:#3b3b5d; --border-soft:#30304c; --text:#eeeefe; --muted:#b7b7d1;
+  --subtle:#9292b3; --accent:#a9a4f5; --accent-strong:#cbc7ff;
+  --success:#78c5a5; --danger:#e49aa5;
+  background-image:radial-gradient(ellipse at 78% 0%,#3d347044,transparent 43%);
+}
+body[data-season="midnight"] .sidebar { background:linear-gradient(180deg,#19192b,#121220); border-color:#353550; }
+body[data-season="midnight"] .brand-mark-image { background:#292746; border:1px solid #514b83; }
+body[data-season="midnight"] .nav.active { background:#302e50; border-color:#514c82; box-shadow:inset 3px 0 #aaa4fa; }
+body[data-season="midnight"] .service-status { background:#24233b; border-color:#47436f; }
+body[data-season="midnight"] .hero { background:linear-gradient(115deg,#343157,#22233f 58%,#343052); border-color:#55517e; }
+body[data-season="midnight"] .game-card,
+body[data-season="midnight"] .download-card,
+body[data-season="midnight"] .admin-card,
+body[data-season="midnight"] .setting-card { background:linear-gradient(155deg,#23233a,#19192b); border-color:#3c3b5e; }
+
+body[data-season="carbon"] {
+  color-scheme:dark; color:#f0eee9; background:#151514;
+  --surface:#1d1d1b; --surface-raised:#262623; --surface-soft:#302f2a;
+  --border:#414039; --border-soft:#34332e; --text:#f0eee9; --muted:#c0bdb2;
+  --subtle:#99958a; --accent:#d0a66a; --accent-strong:#f0c98f;
+  --success:#83b69a; --danger:#dd9290;
+  background-image:radial-gradient(ellipse at 80% 0%,#7a5c2b22,transparent 45%);
+}
+body[data-season="carbon"] .sidebar { background:linear-gradient(180deg,#20201d,#171715); border-color:#393831; }
+body[data-season="carbon"] .brand-mark-image { background:#342d22; border:1px solid #68543a; }
+body[data-season="carbon"] .nav.active { background:#393329; border-color:#67553b; box-shadow:inset 3px 0 #d0a66a; }
+body[data-season="carbon"] .service-status { background:#2b2923; border-color:#504633; }
+body[data-season="carbon"] .hero { background:linear-gradient(115deg,#453b2d,#292720 58%,#3b3428); border-color:#6a573a; }
+body[data-season="carbon"] .game-card,
+body[data-season="carbon"] .download-card,
+body[data-season="carbon"] .admin-card,
+body[data-season="carbon"] .setting-card { background:linear-gradient(155deg,#292925,#1e1e1b); border-color:#444138; }
+
+body[data-season="midnight"] .theme-card,
+body[data-season="midnight"] .setting-field select,
+body[data-season="midnight"] .setting-toggle { background:#1c1c31; border-color:#3b3a60; color:#eeeefe; }
+body[data-season="carbon"] .theme-card,
+body[data-season="carbon"] .setting-field select,
+body[data-season="carbon"] .setting-toggle { background:#24231f; border-color:#464238; color:#f0eee9; }
+
+.game-card { contain:layout; }
+button, .game-card, .download-card { -webkit-tap-highlight-color:transparent; }
 @media(prefers-reduced-motion:reduce) {
- .snowflake { animation:none; }
+  *,*::before,*::after { scroll-behavior:auto !important; transition-duration:0.01ms !important; animation-duration:0.01ms !important; }
 }
