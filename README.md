@@ -32,7 +32,7 @@ Windows 10/11 (64-bit) için geliştirilen GameZone masaüstü oyun kütüphanes
 3. Kurulum dosyasını çalıştır ve Windows yönergelerini takip et.
 4. Uygulamayı aç. Misafir olarak kullanabilir veya üye hesabınla giriş yapabilirsin.
 
-**Not:** İlk Release henüz yayımlanmadığı için Releases bağlantısı şu anda boş olabilir. Actions altındaki geçici artifact'lar test/önizleme amaçlıdır ve saklama süresi sınırlıdır; normal kullanıcı dağıtımı için Releases kullanılmalıdır.
+**Güncel sürüm:** GameZone Launcher 0.6.1 yayımlandı. [Son sürümü indir](https://github.com/FuryCan/gamezone-launcher/releases/latest). Actions altındaki artifact'lar test/önizleme amaçlıdır ve saklama süresi sınırlıdır; kullanıcı dağıtımı için Releases sayfasını kullan.
 
 ## İlk kullanım
 
