@@ -695,11 +695,13 @@ app.whenReady().then(async () => {
     sendToWindow('update:status', { state: 'downloaded', version: info.version });
   });
   autoUpdater.on('error', error => {
+    console.warn('GameZone update check failed:', error);
     sendToWindow('update:status', { state: 'error', message: error.message });
   });
 
   if (app.isPackaged) {
     autoUpdater.checkForUpdates().catch(error => {
+      console.warn('GameZone startup update check failed:', error);
       sendToWindow('update:status', { state: 'error', message: error.message });
     });
   }

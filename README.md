@@ -7,7 +7,7 @@ Windows 10/11 (64-bit) için geliştirilen GameZone masaüstü oyun kütüphanes
 ![Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2876c7)
 ![Version](https://img.shields.io/badge/version-0.6.1-5865F2)
 
-> **Proje durumu:** 0.6.1 kaynak kodu `feature/supabase-cloud` dalında. İlk herkese açık GitHub Release henüz yayımlanmadı. Kurulum dosyası yayımlandığında [Releases sayfasında](https://github.com/FuryCan/gamezone-launcher/releases) görünecek.
+> **Proje durumu:** 0.6.1 GitHub Release olarak yayımlandı. 0.6.2 sürümü, otomatik güncelleme metadata kontrolü eklenerek hazırlanıyor.
 
 ## Özellikler
 
@@ -105,13 +105,13 @@ Kalıcı GitHub Release yayımlamak için:
 
 1. Değişiklikleri `main` dalına birleştir.
 2. `package.json` sürümünün yayımlamak istediğin sürüm olduğundan emin ol.
-3. Sürümle eşleşen tag'i gönder. Örneğin 0.6.1 için:
+3. Sürümle eşleşen tag'i gönder. 0.6.2 sürümünü yayımlarken:
 
    ```bash
    git checkout main
    git pull
-   git tag v0.6.1
-   git push origin v0.6.1
+   git tag v0.6.2
+   git push origin v0.6.2
    ```
 
 4. `.github/workflows/release-windows.yml` otomatik olarak kontrolleri ve Windows derlemesini yapar; EXE ve electron-updater metadata dosyalarını GitHub Release'e yükler.

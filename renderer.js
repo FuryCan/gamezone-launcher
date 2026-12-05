@@ -1227,11 +1227,12 @@ document.getElementById('update-check').addEventListener('click', async () => {
   try {
     await window.gamezone.checkUpdates();
   } catch (error) {
-    showToast(error.message || 'Güncelleme kontrol edilemedi.', true);
+    showToast(friendlyUpdateError(error.message), true);
   }
 });
 
-function setUpdateBanner(message, label, callback) {
+function setUpdateBanner(message, label, callback, isError = false) {
+  banner.classList.toggle('error', Boolean(isError));
   banner.replaceChildren();
   banner.classList.remove('hidden');
   const text = document.createElement('span');
@@ -1246,11 +1247,19 @@ function setUpdateBanner(message, label, callback) {
   }
 }
 
+function friendlyUpdateError(message) {
+  const detail = String(message || '').toLowerCase();
+  if (detail.includes('latest.yml') || detail.includes('404')) {
+    return 'Güncelleme bilgisi henüz GitHub Release içinde bulunamadı. Mevcut sürümünü kullanmaya devam edebilirsin.';
+  }
+  return 'Güncelleme kontrol edilemedi. İnternet bağlantını kontrol edip yeniden dene.';
+}
+
 function updateStatus(status) {
   if (status.state === 'checking') setUpdateBanner('Launcher güncellemeleri kontrol ediliyor…');
   else if (status.state === 'available') {
     setUpdateBanner('Yeni sürüm ' + status.version + ' bulundu.', 'Güncellemeyi indir', () => {
-      window.gamezone.downloadUpdate().catch(error => showToast(error.message, true));
+      window.gamezone.downloadUpdate().catch(error => showToast(friendlyUpdateError(error.message), true));
     });
   } else if (status.state === 'downloading') {
     setUpdateBanner('Güncelleme indiriliyor: %' + status.percent);
@@ -1261,7 +1270,7 @@ function updateStatus(status) {
   } else if (status.state === 'dev') {
     setUpdateBanner('Geliştirici modunda otomatik güncelleme devre dışıdır.');
   } else if (status.state === 'error') {
-    setUpdateBanner('Güncelleme kontrol edilemedi: ' + (status.message || 'Bilinmeyen hata'));
+    setUpdateBanner(friendlyUpdateError(status.message), null, null, true);
   }
 }
 

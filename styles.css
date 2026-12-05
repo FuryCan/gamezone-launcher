@@ -458,6 +458,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   color: #e1e9f3;
   font-size: 11px;
 }
+.update-banner.error {
+  border-color: #754c55;
+  background: #321f28;
+  color: #f0c5ca;
+}
 .update-banner button {
   min-height: 31px;
   padding: 0 11px;

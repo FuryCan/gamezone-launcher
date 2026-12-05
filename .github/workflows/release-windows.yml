@@ -30,3 +30,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win nsis --publish always
+      - name: Verify installer and updater metadata
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $installer = "release/GameZone-Launcher-Setup-$version.exe"
+          if (!(Test-Path "release/latest.yml")) { throw "electron-builder did not generate release/latest.yml" }
+          if (!(Test-Path $installer)) { throw "Windows installer was not generated: $installer" }
+          $metadata = Get-Content "release/latest.yml" -Raw
+          if ($metadata -notmatch [regex]::Escape("GameZone-Launcher-Setup-$version.exe")) { throw "latest.yml does not reference the current installer" }
