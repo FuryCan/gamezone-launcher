@@ -5,6 +5,11 @@ on:
     paths-ignore:
       - "README.md"
       - "package-lock.json"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "package-lock.json"
   workflow_dispatch:
 permissions:
   contents: read
