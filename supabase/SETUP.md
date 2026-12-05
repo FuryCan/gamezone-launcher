@@ -1,42 +1,77 @@
-# GameZone bulut üyeliği kurulumu
+# GameZone Supabase kurulumu
 
-Bu proje Supabase kullanır. Bu depoda Supabase projesi bağlı olmadığı için gerçek bir bulut veritabanı otomatik oluşturulmadı. Üyelik ve yönetici paneli için bir Supabase projesi gerekir.
+Bu belge GameZone Launcher 0.6.1'in ortak katalog, üyelik ve kurucu yönetimi için kullandığı Supabase backend'ini açıklar.
 
-## 1. Supabase projesi oluştur
+## Mimari
 
-1. https://supabase.com adresinden giriş yap ve yeni bir proje oluştur.
-2. Proje hazır olunca Project Settings / API Keys bölümünden Project URL ve **Publishable key** değerini kopyala.
-3. Secret key veya service_role anahtarını masaüstü launcher'a kesinlikle girme.
+- **Supabase Auth:** Üye e-posta kaydı/girişi ve kurucu girişi.
+- **Postgres:** Oyun kataloğu, kategoriler, çok parçalı indirme kayıtları, oyun yamaları, profiller, rol kayıtları ve favoriler.
+- **Row Level Security (RLS):** Yayınlanmış katalog herkese okunur; katalog yönetimi yalnızca `user_roles.role = 'admin'` olan hesaba açıktır.
+- **Cihazda saklananlar:** İndirmeler, oyun dosyaları, kurulum yolları, launcher ayarları, misafir favorileri ve oynama süresi.
+- **Dosya depolama:** Oyun dosyaları Supabase Storage'a yüklenmez. İndirme bağlantıları harici HTTPS/Google Drive/MediaFire adresleri olabilir.
 
-## 2. Veritabanını hazırla
+## Mevcut proje
 
-1. Supabase Dashboard içindeki SQL Editor'ü aç.
-2. Bu depodaki \`supabase/schema.sql\` dosyasının tamamını çalıştır.
-3. Auth / URL Configuration bölümünde gerekli e-posta doğrulama ayarlarını kontrol et. E-posta doğrulaması açıksa kayıt sırasında gelen bağlantıyı onayla.
+Bu depodaki `cloud-config.cjs` dosyası GameZone projesinin URL'sini ve istemci için kullanılabilen publishable anahtarını içerir. Publishable anahtar istemcide kullanılmak üzere tasarlanmıştır ve RLS politikalarının yerine geçmez.
 
-## 3. Launcher'a bağlan
+Başka bir Supabase projesine geçerken `cloud-config.cjs` içindeki URL, publishable key ve kurucu e-posta alanını kendi projenle değiştir. Supabase **secret** veya eski `service_role` anahtarını asla buraya yazma.
 
-GameZone Launcher'ı aç. Ayarlar > Bulut bağlantısı bölümüne:
-- Project URL
-- Publishable key
+## Veritabanını hazırlama
 
-değerlerini girip kaydet. Bu anahtar istemci için tasarlanmış public anahtardır; yetki kontrolünü RLS politikaları yapar.
+### Yeni Supabase projesi
 
-## 4. Kendi hesabını yönetici yap
+1. Supabase projesi oluştur.
+2. SQL Editor'ü aç.
+3. `supabase/schema.sql` içeriğini bir kez çalıştır.
+4. Uygulamanın `cloud-config.cjs` dosyasını bu projenin URL ve publishable anahtarıyla güncelle.
 
-Launcher'dan kendi e-posta adresinle kayıt ol ve hesabı doğrula. Sonra Supabase SQL Editor'de \`supabase/bootstrap-admin.sql\` dosyasını aç, örnek e-posta adresini kendi e-posta adresinle değiştir ve çalıştır.
+### Zaten çalışan GameZone projesi
 
-Yönetici rolü uygulama içinden kullanıcılara verilemez. Rol ataması sadece proje sahibi tarafından SQL Editor'de yapılır. Bu, sıradan kullanıcıların kendilerini yönetici yapmasını engeller.
+- Veritabanına aynı şemayı ikinci kez uygulamaya çalışma.
+- Gerekli güncellemeleri `supabase/migrations/` klasöründeki SQL dosyalarını tarih sırasıyla uygulayarak yap.
+- Migration'lar tekrar tekrar uygulandığında güvenli olacak şekilde yazılmaya çalışılmıştır; yine de önce veritabanı yedeği al.
+- RLS ve tablo izinlerinin durumunu Supabase Dashboard > Advisors / Database bölümünden kontrol et.
 
-## 5. Katalog yönetimi
+## Kurucu hesabı oluşturma
 
-Yönetici hesabıyla launcher'a giriş yaptıktan sonra Yönetim Paneli menüsü görünür. Buradan oyun ekleyebilir, düzenleyebilir, yayımlayabilir veya kaldırabilirsin.
+Kurucu için herkese açık kayıt ekranı yoktur. Kurucu Auth kullanıcısı ve admin rolü proje sahibi tarafından hazırlanır.
 
-Oyunların \`downloadUrl\` alanına doğrudan dosya indirme bağlantısı ekle. Google Drive/MEGA paylaşım sayfası gibi HTML sayfaları uygulama içi indirme motoruna doğrudan dosya gibi verilemez; sağlayıcının doğrudan indirme URL'si gerekir.
+1. Supabase Dashboard > Authentication > Users bölümünde bir kullanıcı oluştur.
+2. E-posta alanını `<kurucu-kullanıcı-adı>@<founderEmailDomain>` biçiminde ayarla. Kurucu giriş ekranında e-posta yerine yalnızca kullanıcı adı girilir.
+3. Güçlü ve benzersiz bir parola belirle; bu parolayı GitHub'a, SQL dosyasına veya istemci koduna yazma.
+4. `supabase/bootstrap-admin.sql` dosyasındaki yer tutucu e-posta adresini az önce oluşturduğun Auth e-postasıyla değiştir.
+5. SQL'i Supabase SQL Editor'de çalıştır.
+6. `public.user_roles` tablosunda kullanıcı için `admin` rolü oluştuğunu doğrula.
+7. Launcher'da Kurucu girişi ekranını açıp kullanıcı adı ve parolayla giriş yap.
 
-## Güvenlik notları
+Kurucu Auth e-postası bu kullanımda dahili kimliktir; gerçek bir posta kutusu olarak kullanılmak zorunda değildir. Projenin e-posta alan adı davranışı farklıysa kurucu eşlemesini `cloud-config.cjs` ve `cloud-store.cjs` içinde uyumlu hâle getir.
 
-- \`profiles\`, \`user_roles\` ve \`games\` tablolarında RLS açıktır.
-- Yönetici kontrolü kullanıcının düzenleyebildiği metadata'ya dayanmaz; ayrı \`user_roles\` tablosundan yapılır.
-- Uygulamada yalnızca publishable key bulunmalıdır. Secret/service_role anahtarı asla dağıtılmaz.
-- Yeni Supabase projelerinde Data API tabloları otomatik açılmayabileceğinden şema dosyası gerekli en düşük GRANT'leri RLS ile birlikte verir.
+## Üye hesapları
+
+Normal üyeler launcher içindeki kayıt ekranından kendi e-posta adresleri ve parolalarıyla kayıt olur. Parolalar istemci uygulama kodunda tutulmaz; Supabase Auth tarafından yönetilir.
+
+Gerçek kullanıcı dağıtımından önce Supabase Auth e-posta doğrulama ayarlarını, SMTP sağlayıcısını, parola politikasını, rate limit'leri ve yönlendirme URL'lerini yapılandır. Varsayılan test e-posta gönderimi toplu/üretim dağıtımı için tasarlanmamıştır.
+
+## RLS ve yetkilendirme
+
+- `public.profiles`: Kullanıcı kendi profil satırını okuyup görünen adını güncelleyebilir.
+- `public.user_roles`: Kullanıcı kendi rol kaydını görebilir; admin rolü kullanıcı metadatasından alınmaz.
+- `public.games`: Anonim ve normal üyeler yalnızca `is_published = true` ve `status = 'available'` oyunları okuyabilir. Admin tüm oyunları okuyup yönetebilir.
+- `public.game_updates`: Yayımlanmış oyunlara ait yamalar okunabilir; yönetici yetkisi yazma işlemlerini korur.
+- `public.favorites`: Üye yalnızca kendi favorilerini okuyup ekleyip silebilir.
+
+Admin rolünü sadece proje sahibi SQL ile atamalıdır. Uygulama istemcisinden service-role anahtarı kullanarak RLS'i aşma.
+
+## Güvenli yapılandırma
+
+- `cloud-config.cjs` yalnızca proje URL'si ve publishable anahtar içermelidir.
+- Supabase secret/service-role anahtarı, kurucu parolası, SMTP parolası, GitHub token'ı veya kullanıcı erişim token'ları commit edilmemelidir.
+- Oturum yenileme bilgileri Electron `safeStorage` ile Windows kullanıcı verisine şifrelenmiş olarak kaydedilir.
+- Üretim öncesi Supabase Security Advisor/RLS kontrollerini ve Auth loglarını incele.
+- Yeni bir proje/fork yayımlarken GitHub Actions ve Supabase izinlerini kendi yöneticin adına kontrol et.
+
+## Veri kapsamı
+
+Bulut: oyun kataloğu, oyun yamaları, üye profili ve üye favorileri.
+
+Cihaz: indirme kuyruğu, indirilen oyunlar, kurulum yolu, launcher tercihleri, misafir favorileri ve oynama süresi. Cihaz verileri şu an başka bilgisayara eşitlenmez.

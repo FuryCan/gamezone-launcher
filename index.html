@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self'; font-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://styhqgcteiqpbpuciikh.supabase.co; img-src 'self' https: data:; style-src 'self'; font-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="theme-color" content="#090b12">
   <title>GameZone Launcher</title>
+  <link rel="icon" href="assets/gamezone.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-season="standard">
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="#" data-view-link="home" aria-label="GameZone ana sayfa">
-      <span class="brand-mark">GZ</span>
+      <img class="brand-mark-image" src="assets/gamezone.svg" alt="">
       <span class="brand-copy"><b>GAMEZONE</b><small>OYUN MERKEZİ</small></span>
     </a>
     <div class="nav-label">MENÜ</div>
@@ -21,7 +22,9 @@
       <button class="nav" type="button" data-view="library"><span class="nav-icon">▦</span><span>Oyun Kütüphanesi</span></button>
       <button class="nav" type="button" data-view="downloads"><span class="nav-icon">⇩</span><span>İndirme Kuyruğu</span><span class="nav-count" id="download-count">0</span></button>
       <button class="nav" type="button" data-view="favorites"><span class="nav-icon">☆</span><span>Favoriler</span><span class="nav-count" id="favorite-count">0</span></button>
-      <button class="nav hidden" type="button" data-view="admin" id="admin-nav"><span class="nav-icon">⚙</span><span>Kurucu Paneli</span></button>
+      <button class="nav" type="button" data-view="support"><span class="nav-icon">?</span><span>Destek</span></button>
+      <button class="nav" type="button" data-view="settings"><span class="nav-icon">⚙</span><span>Ayarlar</span></button>
+      <button class="nav hidden" type="button" data-view="admin" id="admin-nav"><span class="nav-icon">◇</span><span>Kurucu Paneli</span></button>
     </nav>
     <div class="sidebar-note">
       <div class="note-icon">✦</div>
@@ -43,10 +46,18 @@
         <p id="page-subtitle">Kütüphaneni keşfet, oyunlarını yönet.</p>
       </div>
       <div class="top-actions">
-        <button id="download-folder" class="ghost" type="button">Klasör: <span id="folder-label">İndirilenler</span></button>
-        <button id="update-check" class="ghost" type="button">Güncellemeler</button>
-        <button id="founder-button" class="ghost founder-button" type="button">Kurucu girişi</button>
-        <button id="account-button" class="account-button" type="button"><span id="account-avatar">M</span><b id="account-label">Misafir profili</b></button>
+        <div class="service-status" id="service-status">
+          <span class="service-status-dot"></span>
+          <span><b>GameZone Status</b><small id="service-status-label">Bağlantı kontrol ediliyor</small></span>
+        </div>
+        <div class="top-action-group">
+          <button id="download-folder" class="ghost" type="button">Klasör: <span id="folder-label">İndirilenler</span></button>
+          <button id="update-check" class="ghost" type="button">Güncellemeler</button>
+        </div>
+        <div class="top-account-group">
+          <button id="founder-button" class="ghost founder-button" type="button">Kurucu girişi</button>
+          <button id="account-button" class="account-button" type="button"><span id="account-avatar">M</span><b id="account-label">Misafir profili</b></button>
+        </div>
       </div>
     </header>
 
@@ -78,9 +89,11 @@
       <section id="game-grid" class="game-grid" aria-live="polite"></section>
       <section id="downloads-panel" class="downloads-panel hidden"></section>
       <section id="admin-panel" class="admin-panel hidden"></section>
+      <section id="settings-panel" class="settings-panel hidden"></section>
+      <section id="support-panel" class="support-panel hidden"></section>
     </section>
 
-    <footer><span>GAMEZONE LAUNCHER</span><span class="footer-separator">•</span><span id="version-label">Sürüm 0.4.0</span><span class="footer-right">GameZone Ailesi</span></footer>
+    <footer><span>GAMEZONE LAUNCHER</span><span class="footer-separator">•</span><span id="version-label">Sürüm 0.6.1</span><span class="footer-right">GameZone Ailesi</span></footer>
   </main>
 </div>
 

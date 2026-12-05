@@ -1,61 +1,134 @@
 # GameZone Launcher
 
-GameZone Ailesi için Windows 10/11 x64 masaüstü oyun merkezi.
+Windows 10/11 (64-bit) için geliştirilen GameZone masaüstü oyun kütüphanesi ve indirme yöneticisi.
 
-## Kullanıcı deneyimi
+[![Windows Build](https://github.com/FuryCan/gamezone-launcher/actions/workflows/build-windows.yml/badge.svg?branch=main)](https://github.com/FuryCan/gamezone-launcher/actions/workflows/build-windows.yml)
+[![CodeQL](https://github.com/FuryCan/gamezone-launcher/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/FuryCan/gamezone-launcher/actions/workflows/codeql.yml)
+![Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-2876c7)
+![Version](https://img.shields.io/badge/version-0.6.1-5865F2)
 
-- E-posta, kayıt veya normal kullanıcı şifresi yoktur.
-- İlk açılışta otomatik olarak yerel **Misafir** profili oluşturulur.
-- Profil ayarlarından görünen adını değiştirebilir ve **GameZone Üyesi** profil etiketini seçebilirsin. Bu çevrimiçi üyelik hesabı değildir.
-- Favoriler, profil bilgileri ve indirme kuyruğu Windows kullanıcı profiline ait uygulama verilerinde saklanır.
-- Aynı Windows hesabını kullanan uygulama kurulumları aynı yerel profili kullanır; farklı Windows kullanıcılarının verileri ayrıdır.
+> **Proje durumu:** 0.6.1 kaynak kodu `feature/supabase-cloud` dalında. İlk herkese açık GitHub Release henüz yayımlanmadı. Kurulum dosyası yayımlandığında [Releases sayfasında](https://github.com/FuryCan/gamezone-launcher/releases) görünecek.
 
-## Kurucu erişimi
+## Özellikler
 
-Kurucu hesabı e-posta kaydı değildir. Her Windows kullanıcısı için ilk kurulumda bir defa kurucu kullanıcı adı ve güçlü şifre oluşturulur. Şifre açık metin olarak saklanmaz; rastgele salt ve Node.js scrypt özetiyle yerel uygulama verisine yazılır. Kurucu oturumu uygulama kapandığında sona erer.
+- **Ortak oyun kataloğu:** Yayınlanan oyunlar Supabase üzerinden üyelere ve misafirlere gösterilir. Kurucu hesabı oyun ekleyebilir, düzenleyebilir, yayımlayabilir ve oyun yamaları yönetebilir.
+- **Hesaplar:** Misafir kullanımı, e-posta ile GameZone üyeliği ve yetkili kurucu girişi.
+- **İndirme yöneticisi:** İlerleme takibi, duraklatma, devam ettirme, iptal, kuyruk ve aynı anda 1–6 indirme ayarı.
+- **Bağlantı desteği:** Doğrudan HTTPS dosya adresleri ve herkese açık Google Drive / MediaFire dosya paylaşım sayfaları.
+- **Dosya doğrulama:** İsteğe bağlı SHA-256 kontrolü; sunucu destekliyorsa HTTP Range ile kaldığı yerden devam.
+- **Paket biçimleri:** ZIP arşivi, EXE/MSI kurulum dosyası ve portable paket.
+- **Çok parçalı oyunlar:** Oyun başına 2–20 ayrı indirme parçası tanımlanabilir. Parçalar ayrı dosyalar olarak indirilir.
+- **Oyun yamaları:** Sürüm, açıklama, dosya ve zorunlu güncelleme bilgileri.
+- **Oyun kütüphanesi:** Oyunu başlatma dosyasını seçme, kurulu oyunları yönetme ve oyun kaldırma.
+- **Oynama süresi:** Oyun süreçleri izlenir ve oynama süresi cihazda kaydedilir.
+- **Beş arayüz teması:** Standart, Kış, Yaz, Midnight ve Carbon. Standart varsayılandır; özel temalar üye/kurucu oturumuyla açılır.
+- **Sistem seçenekleri:** Sistem tepsisine küçültme, arka planda kaynak tasarrufu ve indirme kuyruğu ayarları.
+- **Otomatik güncelleme:** GitHub Release kanalına yüklenen yeni sürümler uygulama içinden kontrol edilebilir.
 
-Kurucu hesabı bu sürümde **yalnızca yerel katalog üzerinde** tam yetkilidir. Kurucu panelindeki ekleme, düzenleme, silme ve yama kayıtları bu Windows kullanıcısının cihazında tutulur. Başka kullanıcıların bilgisayarlarına kendiliğinden eşitlenmez. Merkezi katalog ve tek kurucu hesabının tüm kullanıcılarda ortak çalışması için çevrimiçi bir backend/proje gerekir; bu sürümde üyelik sunucusu kaldırılmıştır.
+## Kurulum
 
-## İndirme ve oyun yönetimi
+1. [GitHub Releases](https://github.com/FuryCan/gamezone-launcher/releases/latest) sayfasını aç.
+2. En yeni `GameZone-Launcher-Setup-x.y.z.exe` dosyasını indir.
+3. Kurulum dosyasını çalıştır ve Windows yönergelerini takip et.
+4. Uygulamayı aç. Misafir olarak kullanabilir veya üye hesabınla giriş yapabilirsin.
 
-- Doğrudan HTTPS indirme bağlantıları için uygulama içi indirme kuyruğu
-- İlerleme, duraklatma, devam ettirme ve iptal
-- HTTP Range destekleyen sunucularda kaldığı yerden sürdürme
-- İsteğe bağlı SHA-256 dosya doğrulama
-- ZIP çıkarma ve EXE/MSI kurulum dosyası çalıştırmadan önce Windows onayı
-- Oyun EXE'sini seçip launcher içinden başlatma
-- Oyun yaması kaydetme ve yama indirme
+**Not:** İlk Release henüz yayımlanmadığı için Releases bağlantısı şu anda boş olabilir. Actions altındaki geçici artifact'lar test/önizleme amaçlıdır ve saklama süresi sınırlıdır; normal kullanıcı dağıtımı için Releases kullanılmalıdır.
 
-İndirme bağlantıları doğrudan dosyaya gitmelidir. Drive/MEGA gibi servislerin HTML ara sayfası veya kota uyarısı dosya yerine indirilirse launcher bunu oyun arşivi olarak düzeltemez. Resume için dosya sunucusunun HTTP Range desteği gerekir.
+## İlk kullanım
 
-## Geliştirme ve test
+- **Oyun kataloğu:** Ana Sayfa veya Oyun Kütüphanesi bölümünden yayımlanan oyunları gör.
+- **İndirme:** Oyunun indirme kartından oyunu indir. İndirme Kuyruğu bölümünde duraklatma, devam ettirme ve iptal seçeneklerini kullan.
+- **Kurulum:** ZIP paketleri otomatik çıkarılır. EXE/MSI dosyaları Windows kurulumunu başlatmadan önce onay ister. Portable oyunlar indirme klasöründe tutulur.
+- **Başlatma:** Kurulumdan sonra oyunun `.exe` dosyasını bir kez seç; sonraki açılışları GameZone üzerinden yapabilirsin.
+- **Oyun ekleme:** Kurucu hesabıyla Kurucu Paneli'ne gir. Oyun bilgilerini, kategorileri, dosya/indirme bağlantısını ve boyutunu ekle. Oyunun herkese görünmesi için **Katalogta yayınla** seçeneğini etkinleştir.
+- **Temalar:** Ayarlar > Görünüm bölümünden tema seç. Misafirlerde Standart tema kullanılabilir; diğer temalar üye/kurucu girişi gerektirir.
 
-Node.js 24 gerekir.
+## İndirme bağlantıları ve dosya notları
+
+- Google Drive dosyası için tek dosyalık, erişimi **Bağlantıya sahip herkes** olarak ayarlanmış paylaşım bağlantısı kullan.
+- MediaFire için herkese açık tek dosya paylaşım bağlantısı kullan. Özel, klasör, doğrulama isteyen veya indirme kotası dolmuş bağlantılar çalışmayabilir.
+- Doğrudan bağlantıların HTTPS üzerinden gerçek dosyayı döndürmesi gerekir. Launcher HTML/web sayfasını arşiv olarak kaydetmemek için HTML yanıtlarını reddeder.
+- Duraklatma/devam ettirme, indirme sunucusunun HTTP Range desteğine bağlıdır. Sağlayıcı bağlantıyı sınırlandırıyorsa hız veya erişim garantisi verilemez.
+- Çok parçalı arşivlerin tüm parçalarını aynı klasöre indir. Parçaları otomatik birleştirme/çıkarma yapılmaz; arşiv biçimine uygun bir arşiv yöneticisiyle aç.
+- ZIP dışında RAR/7z gibi arşivler otomatik çıkarılmaz.
+- EXE/MSI yükleyicileri otomatik/sessiz kurulmaz; kullanıcı onayıyla açılır.
+
+## Hesaplar ve veri saklama
+
+| Veri | Saklandığı yer |
+|---|---|
+| Yayınlanmış oyun kataloğu ve oyun yamaları | Supabase |
+| Üye profili ve üye favorileri | Supabase |
+| Misafir profili ve misafir favorileri | Bu Windows kullanıcısının cihazı |
+| İndirilen oyun dosyaları ve kurulum yolları | Bu cihaz |
+| İndirme kuyruğu ve launcher ayarları | Bu cihaz |
+| Oynama süresi | Bu cihaz |
+
+Oynama süresi şu an cihazlar arasında eşitlenmez. Üye hesabına giriş yapmak, oyun dosyalarını veya kurulum yollarını başka bilgisayara taşımaz.
+
+## Geliştirme
+
+### Gereksinimler
+
+- Node.js 24
+- Windows 10/11 x64 (Windows kurulum paketi oluşturmak için)
+- Git
+
+### Yerel çalıştırma ve test
 
 ```bash
-npm install
+npm ci
 npm start
 npm run check
 npm test
 ```
 
-## Windows kurulum dosyası
+Windows kurulum dosyası oluşturmak için:
 
 ```bash
 npm run dist:win
 ```
 
-GitHub Actions her `main` push'unda kontrolleri, testleri ve Windows x64 kurulum derlemesini çalıştırır. EXE dosyasını Actions > ilgili workflow run > Artifacts bölümünden indirebilirsin.
+Derleme çıktısı `release/` klasörüne yazılır.
 
-## Launcher güncellemeleri
+### Supabase kurulumu
 
-Sürüm etiketinin package.json ile eşleşmesi gerekir. Örneğin package sürümünü artırıp `v0.4.1` tag'ini gönderdiğinde `.github/workflows/release-windows.yml` kurulum EXE'sini ve electron-updater `latest.yml` dosyasını GitHub Release olarak yayımlar. İlk gerçek Release henüz yayınlanmamıştır.
+Supabase veritabanı şeması, ilk kurulum SQL'i ve güncelleme migration'ları `supabase/` klasöründedir. Yeni proje veya mevcut proje kurulumu için [Supabase kurulum rehberine](supabase/SETUP.md) bak.
 
-## Sınırlar ve güvenlik
+İstemciye yalnızca Supabase **publishable** anahtarı konabilir. `service_role`, secret key, yönetici parolası veya erişim token'ı hiçbir zaman GitHub'a ya da istemci paketine eklenmemelidir.
 
-- Kurucu hesabı yereldir; bu aşamada tüm kullanıcı bilgisayarları üzerinde ortak yönetim sağlamaz.
-- GameZone Üyesi profili yerel bir profil etiketidir, çevrimiçi hesap değildir.
-- ZIP otomatik çıkarılır; RAR/7z bu sürümde desteklenmez.
-- EXE/MSI sessiz kurulmaz; kullanıcı onayıyla Windows yükleyicisine açılır.
-- Oyun başlatma dosyası kurulumdan sonra bir kez seçilir.
-- Windows kod imzası sertifikası yoktur; SmartScreen uyarısı görülebilir.
+## Sürüm yayımlama
+
+Windows derleme workflow'u her push'ta kaynak kontrolünü ve testleri çalıştırır; kurulum EXE'sini Actions artifact'ı olarak saklar.
+
+Kalıcı GitHub Release yayımlamak için:
+
+1. Değişiklikleri `main` dalına birleştir.
+2. `package.json` sürümünün yayımlamak istediğin sürüm olduğundan emin ol.
+3. Sürümle eşleşen tag'i gönder. Örneğin 0.6.1 için:
+
+   ```bash
+   git checkout main
+   git pull
+   git tag v0.6.1
+   git push origin v0.6.1
+   ```
+
+4. `.github/workflows/release-windows.yml` otomatik olarak kontrolleri ve Windows derlemesini yapar; EXE ve electron-updater metadata dosyalarını GitHub Release'e yükler.
+
+Tag, `package.json` içindeki sürümle birebir eşleşmelidir. Aynı sürüm numarasıyla farklı bir build yayımlamak yerine sürüm numarasını artır.
+
+## Güvenlik
+
+- Electron renderer'ında context isolation ve sandbox etkin; Node.js entegrasyonu kapalıdır.
+- Renderer için CSP uygulanır; renderer navigasyonu ve webview eklenmesi engellenir.
+- Harici bağlantılar HTTPS kontrolünden geçirilir.
+- Supabase oturum verisi Electron `safeStorage` ile Windows kullanıcı verisinde saklanır.
+- Katalog/yönetici yetkileri Supabase Row Level Security politikalarıyla kontrol edilir.
+- Güvenlik bildirimi için [SECURITY.md](SECURITY.md) dosyasına bak.
+
+**Uyarı:** Windows kurulum paketi kod imzası sertifikasıyla imzalanmamıştır; SmartScreen veya yayıncı doğrulama uyarısı görülebilir. Hiçbir yazılım için yüzde yüz güvenlik garantisi verilemez.
+
+## Lisans
+
+Bu depoda şu anda yeniden kullanım/dağıtım haklarını veren bir açık kaynak lisansı bulunmuyor (`UNLICENSED`). Kaynağı görüntülemek, yazılı izin olmadan kodu yeniden yayımlama veya ticari olarak kullanma hakkı vermez.

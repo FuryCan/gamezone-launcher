@@ -1,13 +1,13 @@
 {
   "name": "gamezone-launcher",
-  "version": "0.4.0",
+  "version": "0.6.1",
   "description": "GameZone Ailesi için sade Windows oyun yöneticisi",
   "main": "main.cjs",
   "author": "GameZone Ailesi",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "check": "node --check main.cjs && node --check preload.cjs && node --check local-store.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check local-store.cjs && node --check cloud-store.cjs && node --check game-parts.cjs && node --check cloud-config.cjs && node --check download-manager.cjs && node --check renderer.js && node scripts/check-catalog.cjs",
     "test": "node --test",
     "dist:win": "electron-builder --win nsis --publish never"
   },
@@ -29,12 +29,17 @@
       "main.cjs",
       "preload.cjs",
       "local-store.cjs",
+      "cloud-store.cjs",
+      "cloud-config.cjs",
       "download-manager.cjs",
       "index.html",
       "renderer.js",
       "styles.css",
       "games.json",
-      "package.json"
+      "package.json",
+      "assets/gamezone.svg",
+      "assets/gamezone.ico",
+      "game-parts.cjs"
     ],
     "win": {
       "target": [
@@ -45,13 +50,16 @@
           ]
         }
       ],
-      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}"
+      "artifactName": "GameZone-Launcher-Setup-${version}.${ext}",
+      "icon": "assets/gamezone.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerIcon": "assets/gamezone.ico",
+      "uninstallerIcon": "assets/gamezone.ico"
     },
     "publish": [
       {

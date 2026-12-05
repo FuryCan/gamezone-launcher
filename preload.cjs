@@ -5,15 +5,23 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('gamezone', {
   getAppState: () => ipcRenderer.invoke('app:get-state'),
   openExternal: url => ipcRenderer.invoke('app:open-external', url),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: input => ipcRenderer.invoke('settings:save', input),
+  getPlaytime: () => ipcRenderer.invoke('playtime:get'),
   getGames: () => ipcRenderer.invoke('catalog:get-games'),
+  checkUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
 
   getProfile: () => ipcRenderer.invoke('profile:get'),
   updateProfile: input => ipcRenderer.invoke('profile:update', input),
   getFavorites: () => ipcRenderer.invoke('favorites:get'),
   saveFavorites: ids => ipcRenderer.invoke('favorites:save', ids),
 
+  registerMember: input => ipcRenderer.invoke('member:register', input),
+  loginMember: input => ipcRenderer.invoke('member:login', input),
+  logoutMember: () => ipcRenderer.invoke('member:logout'),
   getFounderState: () => ipcRenderer.invoke('founder:state'),
-  setupFounder: input => ipcRenderer.invoke('founder:setup', input),
   loginFounder: input => ipcRenderer.invoke('founder:login', input),
   logoutFounder: () => ipcRenderer.invoke('founder:logout'),
 
@@ -35,9 +43,11 @@ contextBridge.exposeInMainWorld('gamezone', {
   chooseGameExecutable: gameId => ipcRenderer.invoke('games:choose-executable', gameId),
   getInstalledGames: () => ipcRenderer.invoke('games:get-installed'),
   launchGame: gameId => ipcRenderer.invoke('games:launch', gameId),
+  uninstallGame: gameId => ipcRenderer.invoke('games:uninstall', gameId),
 
   onUpdateStatus: callback => subscribe('update:status', callback),
   onDownloadsChanged: callback => subscribe('downloads:changed', callback),
+  onPlaytimeChanged: callback => subscribe('playtime:changed', callback),
   onNotice: callback => subscribe('app:notice', callback)
 });
 

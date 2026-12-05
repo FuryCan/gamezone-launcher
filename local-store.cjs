@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const normalizeDownloadParts = require('./game-parts.cjs');
 
 const DEFAULT_PROFILE = {
   kind: 'guest',
@@ -211,7 +212,7 @@ class LocalStore {
   async saveGame(input) {
     this.requireFounder();
     const title = safeText(input?.title, 120);
-    const category = safeText(input?.category, 60);
+    const category = safeText(input?.category, 300);
     const description = safeText(input?.description, 2000);
     const version = safeText(input?.version, 40);
     const slug = makeSlug(input?.slug || title);
@@ -221,6 +222,10 @@ class LocalStore {
 
     const cover = optionalHttps(input?.coverUrl, 'Kapak görseli');
     const downloadUrl = optionalHttps(input?.downloadUrl, 'İndirme bağlantısı');
+    const parts = normalizeDownloadParts(input?.parts || []);
+    if (!downloadUrl && parts.length === 0) {
+      throw new Error('Doğrudan indirme bağlantısı veya en az iki oyun parçası eklemelisin.');
+    }
     const sha256 = safeText(input?.sha256, 64).toLowerCase();
     if (sha256 && !/^[a-f0-9]{64}$/.test(sha256)) {
       throw new Error('SHA-256 64 karakterlik hex değer olmalı.');
@@ -238,6 +243,7 @@ class LocalStore {
       version,
       cover,
       downloadUrl,
+      parts,
       fileName: safeText(input.fileName, 180),
       sha256,
       sizeBytes: safeInteger(input.fileSizeBytes),
@@ -308,15 +314,14 @@ class LocalStore {
 }
 
 function formatBytes(value) {
-  if (!value) return 'Belirtilmedi';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let amount = value;
-  let index = 0;
-  while (amount >= 1024 && index < units.length - 1) {
-    amount /= 1024;
-    index += 1;
-  }
-  return amount.toFixed(index ? 1 : 0) + ' ' + units[index];
+  const bytes = Number(value) || 0;
+  if (bytes <= 0) return 'Boyut belirtilmedi';
+  const gb = Math.floor(bytes / (1024 ** 3));
+  const mb = Math.floor((bytes % (1024 ** 3)) / (1024 ** 2));
+  if (gb) return gb + ' GB' + (mb ? ' ' + mb + ' MB' : '');
+  const kb = Math.floor((bytes % (1024 ** 2)) / 1024);
+  if (mb) return mb + ' MB' + (kb ? ' ' + kb + ' KB' : '');
+  return kb ? kb + ' KB' : bytes + ' B';
 }
 
 LocalStore.makeSlug = makeSlug;
